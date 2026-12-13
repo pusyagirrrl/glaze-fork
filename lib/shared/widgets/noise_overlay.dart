@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -35,6 +36,11 @@ class NoiseOverlay extends StatefulWidget {
 
   @visibleForTesting
   static void debugResetBakeCount() => debugBakeCount = 0;
+
+  /// The pixels of the tile for [tint] at [alphaScale]. Test-only.
+  @visibleForTesting
+  static Uint8List debugGrainPixels(Color tint, double alphaScale) =>
+      _NoiseTileCache.grainPixels(tint, alphaScale);
 
   @override
   State<NoiseOverlay> createState() => _NoiseOverlayState();
@@ -80,11 +86,7 @@ class _NoiseTilePainter extends CustomPainter {
       tile,
       TileMode.repeated,
       TileMode.repeated,
-      Matrix4.diagonal3Values(
-        step.toDouble(),
-        step.toDouble(),
-        1,
-      ).storage,
+      Matrix4.diagonal3Values(step.toDouble(), step.toDouble(), 1).storage,
       filterQuality: FilterQuality.none,
     );
 
@@ -154,23 +156,7 @@ abstract final class _NoiseTileCache {
 
   static Future<void> _bake(String key, Color tint, double alphaScale) async {
     NoiseOverlay.debugBakeCount++;
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    final random = Random(42);
-    final paint = Paint();
-    for (var x = 0; x < cells; x++) {
-      for (var y = 0; y < cells; y++) {
-        final v = random.nextDouble();
-        paint.color = tint.withValues(alpha: (v * alphaScale).clamp(0.0, 1.0));
-        canvas.drawRect(
-          Rect.fromLTWH(x.toDouble(), y.toDouble(), 1, 1),
-          paint,
-        );
-      }
-    }
-    final picture = recorder.endRecording();
-    final image = await picture.toImage(cells, cells);
-    picture.dispose();
+    final image = await _decode(grainPixels(tint, alphaScale));
     _ready[key] = image;
     final waiters = _waiters.remove(key);
     if (waiters != null) {
@@ -178,5 +164,42 @@ abstract final class _NoiseTileCache {
         notify();
       }
     }
+  }
+
+  /// The tile as RGBA bytes (premultiplied, as [ui.PixelFormat.rgba8888]
+  /// takes them), column by column from the same
+  /// seed as before, so the grain looks as it always did.
+  ///
+  /// Built on the CPU and uploaded as pixels rather than drawn into a
+  /// `Picture` and read back with `toImage`: on some Android GPUs that
+  /// render-to-texture path now and then hands back uninitialised memory, and
+  /// the tile, repeated over every glass surface, showed as rows of green
+  /// blocks 128 logical px apart.
+  static Uint8List grainPixels(Color tint, double alphaScale) {
+    final bytes = Uint8List(cells * cells * 4);
+    final random = Random(42);
+    for (var x = 0; x < cells; x++) {
+      for (var y = 0; y < cells; y++) {
+        final a = (random.nextDouble() * alphaScale).clamp(0.0, 1.0);
+        final i = (y * cells + x) * 4;
+        bytes[i] = (tint.r * a * 255).round();
+        bytes[i + 1] = (tint.g * a * 255).round();
+        bytes[i + 2] = (tint.b * a * 255).round();
+        bytes[i + 3] = (a * 255).round();
+      }
+    }
+    return bytes;
+  }
+
+  static Future<ui.Image> _decode(Uint8List pixels) {
+    final done = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      pixels,
+      cells,
+      cells,
+      ui.PixelFormat.rgba8888,
+      done.complete,
+    );
+    return done.future;
   }
 }

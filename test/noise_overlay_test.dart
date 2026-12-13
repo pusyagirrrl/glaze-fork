@@ -50,4 +50,23 @@ void main() {
     // the tile the first started — one bake, not one per size.
     expect(NoiseOverlay.debugBakeCount, 1);
   });
+
+  test('the tile is built from pixels: premultiplied grain of the tint', () {
+    const tint = Color(0xFF204060);
+    final pixels = NoiseOverlay.debugGrainPixels(tint, 0.5);
+    expect(pixels.length, 128 * 128 * 4);
+    var maxAlpha = 0;
+    for (var i = 0; i < pixels.length; i += 4) {
+      final a = pixels[i + 3];
+      if (a > maxAlpha) maxAlpha = a;
+      // Premultiplied: no channel above alpha, each the tint scaled by it.
+      expect(pixels[i], closeTo(0x20 / 255 * a, 1));
+      expect(pixels[i + 1], lessThanOrEqualTo(a));
+      expect(pixels[i + 2], lessThanOrEqualTo(a));
+    }
+    // Alpha spans the grain up to the alpha scale, not a flat fill.
+    expect(maxAlpha, inInclusiveRange(120, 128));
+    // The same seed every time: the grain does not change between runs.
+    expect(NoiseOverlay.debugGrainPixels(tint, 0.5), pixels);
+  });
 }
