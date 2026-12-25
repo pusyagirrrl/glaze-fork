@@ -166,6 +166,16 @@ class NaisteraConstants {
   /// legacy `/prompt/api/img` route answers 405 Method Not Allowed.
   static const String baseUrl = 'https://naistera.org';
 
+  /// Base address of the service: [endpoint] as typed or pasted from another
+  /// client, without the API path, or naistera.org when empty. AniworldAI
+  /// (https://novelai.api.aniworldai.org) speaks the same API.
+  static String normalizeEndpoint(String? endpoint) {
+    var base = (endpoint ?? '').trim().replaceFirst(RegExp(r'/+$'), '');
+    if (base.isEmpty) return baseUrl;
+    if (!base.contains('://')) base = 'https://$base';
+    return base.replaceFirst(RegExp(r'/+(api(/(generate|models))?|v1)$'), '');
+  }
+
   static const String defaultModel = 'nano-banana-2';
 
   static const models = [

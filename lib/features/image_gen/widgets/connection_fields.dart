@@ -22,6 +22,22 @@ List<Widget> buildNaisteraConnectionFields(
       hint: 'sk-...',
       onChanged: (v) => onUpdate(s.copyWith(naisteraApiKey: v)),
     ),
+    rows.ImageGenTextFieldItem(
+      label: 'imggen_endpoint'.tr(),
+      value: s.naisteraEndpoint,
+      hint: NaisteraConstants.baseUrl,
+      // The loaded models and their limits belong to the previous service.
+      onChanged: (v) => onUpdate(
+        s.copyWith(
+          naisteraEndpoint: v,
+          naisteraModels:
+              NaisteraConstants.normalizeEndpoint(v) ==
+                  NaisteraConstants.normalizeEndpoint(s.naisteraEndpoint)
+              ? s.naisteraModels
+              : const [],
+        ),
+      ),
+    ),
     InkWell(
       onTap: () {},
       child: Container(

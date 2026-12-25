@@ -1447,7 +1447,8 @@ The NovelAI models Naistera resells can be tuned as far as its catalog allows:
 samplers of each model (`NaisteraGenerationRules`, with a shipped copy for a
 catalog saved without them). Only values the user set are sent, brought into
 that range. NovelAI's undesired-content presets and quality tags can be added
-too; both are off by default.
+too; both are off by default. `naisteraEndpoint` points the provider at another
+service with the same API, such as AniworldAI.
 
 Protocol and capability tables are ported from
 [sillyimages](https://github.com/0xl0cal/sillyimages).

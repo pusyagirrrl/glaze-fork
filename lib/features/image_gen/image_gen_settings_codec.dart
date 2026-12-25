@@ -33,6 +33,7 @@ class ImageGenSettingsCodec {
     'geminiCustomWidth': s.geminiCustomWidth,
     'geminiCustomHeight': s.geminiCustomHeight,
     'naisteraApiKey': s.naisteraApiKey,
+    'naisteraEndpoint': s.naisteraEndpoint,
     'naisteraModel': s.naisteraModel,
     'naisteraAspectRatio': s.naisteraAspectRatio,
     'naisteraNegativePrompt': s.naisteraNegativePrompt,
@@ -87,6 +88,7 @@ class ImageGenSettingsCodec {
     geminiCustomWidth: castInt(m['geminiCustomWidth'], 1024),
     geminiCustomHeight: castInt(m['geminiCustomHeight'], 1024),
     naisteraApiKey: m['naisteraApiKey'] as String? ?? '',
+    naisteraEndpoint: m['naisteraEndpoint'] as String? ?? '',
     naisteraModel:
         m['naisteraModel'] as String? ?? NaisteraConstants.defaultModel,
     naisteraAspectRatio: m['naisteraAspectRatio'] as String? ?? '1:1',

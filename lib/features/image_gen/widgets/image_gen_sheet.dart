@@ -96,6 +96,7 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
       before.customApiKey != after.customApiKey ||
       before.geminiGoogleKeyHeader != after.geminiGoogleKeyHeader ||
       before.naisteraApiKey != after.naisteraApiKey ||
+      before.naisteraEndpoint != after.naisteraEndpoint ||
       before.xai.apiKey != after.xai.apiKey ||
       before.xai.endpoint != after.xai.endpoint ||
       before.routmyApiKey != after.routmyApiKey ||
@@ -573,7 +574,9 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
   /// Loads the Naistera catalog and stores it in the settings, so reference
   /// support and the model labels follow the API instead of the shipped list.
   Future<List<String>> _fetchNaisteraModels() async {
-    final catalog = await NaisteraImageProvider().fetchModels(
+    final catalog = await NaisteraImageProvider(
+      baseUrl: NaisteraConstants.normalizeEndpoint(_settings.naisteraEndpoint),
+    ).fetchModels(
       apiKey: _settings.naisteraApiKey,
     );
     if (catalog.isEmpty) return const [];

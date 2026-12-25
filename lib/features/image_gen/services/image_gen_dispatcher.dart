@@ -184,7 +184,8 @@ class ImageGenDispatcher {
     ImageGenSettings settings,
     String llmEndpoint,
   ) => switch (settings.apiType) {
-    ImageGenApiType.naistera => '${NaisteraConstants.baseUrl}/api/generate',
+    ImageGenApiType.naistera =>
+      '${NaisteraConstants.normalizeEndpoint(settings.naisteraEndpoint)}/api/generate',
     ImageGenApiType.routmy => settings.routmyMirror.baseUrl,
     _ => settings.useSameEndpoint ? llmEndpoint : settings.customEndpoint,
   };
@@ -220,7 +221,9 @@ class ImageGenDispatcher {
     final model = settings.naisteraModel;
     final config = settings.naisteraGeneration;
     final isNovelAI = NaisteraConstants.isNovelAIModel(model);
-    return NaisteraImageProvider().generate(
+    return NaisteraImageProvider(
+      baseUrl: NaisteraConstants.normalizeEndpoint(settings.naisteraEndpoint),
+    ).generate(
       apiKey: settings.naisteraApiKey,
       model: model,
       prompt: isNovelAI && config.qualityTags

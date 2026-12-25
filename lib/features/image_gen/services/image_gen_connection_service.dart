@@ -67,7 +67,7 @@ class ImageGenConnectionService {
           throw StateError('Naistera API key not configured');
         }
         await _get(
-          '${NaisteraConstants.baseUrl}/api/models',
+          '${NaisteraConstants.normalizeEndpoint(settings.naisteraEndpoint)}/api/models',
           settings.naisteraApiKey,
         );
       case ImageGenApiType.routmy:

@@ -458,6 +458,9 @@ abstract class ImageGenSettings with _$ImageGenSettings {
     @Default(1024) int geminiCustomWidth,
     @Default(1024) int geminiCustomHeight,
     @Default('') String naisteraApiKey,
+
+    /// Another service with Naistera's API; empty means naistera.org.
+    @Default('') String naisteraEndpoint,
     @Default(NaisteraConstants.defaultModel) String naisteraModel,
     @Default('1:1') String naisteraAspectRatio,
 
