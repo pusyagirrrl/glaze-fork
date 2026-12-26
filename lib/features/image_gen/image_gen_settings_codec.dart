@@ -19,6 +19,10 @@ class ImageGenSettingsCodec {
     'enabled': s.enabled,
     'concurrentGeneration': s.concurrentGeneration,
     'apiType': s.apiType.name,
+    'providerId': s.providerId,
+    'connections': s.connections.map(
+      (id, connection) => MapEntry(id, _connectionToJson(connection)),
+    ),
     'useSameEndpoint': s.useSameEndpoint,
     'customEndpoint': s.customEndpoint,
     'customApiKey': s.customApiKey,
@@ -37,6 +41,8 @@ class ImageGenSettingsCodec {
     'naisteraAspectRatio': s.naisteraAspectRatio,
     'naisteraNegativePrompt': s.naisteraNegativePrompt,
     'naisteraGeneration': _naisteraGenerationToJson(s.naisteraGeneration),
+    'resoldNovelAI': _naisteraGenerationToJson(s.resoldNovelAI),
+    'resoldNovelAINegative': s.resoldNovelAINegative,
     'naisteraModels': s.naisteraModels.map(_naisteraModelToJson).toList(),
     'naisteraCharacterDescriptionsMode':
         s.naisteraCharacterDescriptionsMode.name,
@@ -60,6 +66,7 @@ class ImageGenSettingsCodec {
     'charAppearanceSource': s.charAppearanceSource.name,
     'sendUserAvatar': s.sendUserAvatar,
     'references': s.references.map(_refToJson).toList(),
+    'people': s.people.map(_personToJson).toList(),
     'sendRefDescriptions': s.sendRefDescriptions,
     'refInstructionEnabled': s.refInstructionEnabled,
     'refInstruction': s.refInstruction,
@@ -73,6 +80,8 @@ class ImageGenSettingsCodec {
     enabled: castBool(m['enabled'], false),
     concurrentGeneration: castBool(m['concurrentGeneration'], false),
     apiType: parseApiType(m['apiType'] as String?),
+    providerId: m['providerId'] as String? ?? '',
+    connections: _connectionsFromJson(m['connections']),
     useSameEndpoint: castBool(m['useSameEndpoint'], true),
     customEndpoint: m['customEndpoint'] as String? ?? '',
     customApiKey: m['customApiKey'] as String? ?? '',
@@ -92,6 +101,8 @@ class ImageGenSettingsCodec {
     naisteraAspectRatio: m['naisteraAspectRatio'] as String? ?? '1:1',
     naisteraNegativePrompt: m['naisteraNegativePrompt'] as String? ?? '',
     naisteraGeneration: _naisteraGenerationFromJson(m['naisteraGeneration']),
+    resoldNovelAI: _naisteraGenerationFromJson(m['resoldNovelAI']),
+    resoldNovelAINegative: m['resoldNovelAINegative'] as String? ?? '',
     naisteraModels: _naisteraModelsFromJson(m['naisteraModels']),
     naisteraCharacterDescriptionsMode: _descriptionsMode(
       m['naisteraCharacterDescriptionsMode'],
@@ -146,6 +157,7 @@ class ImageGenSettingsCodec {
       'ruRoutmySendUserAvatar',
     ]),
     references: _mergedReferences(m),
+    people: _peopleFromJson(m['people']),
     sendRefDescriptions: castBool(m['sendRefDescriptions'], true),
     refInstructionEnabled: castBool(m['refInstructionEnabled'], true),
     refInstruction: m['refInstruction'] as String? ?? '',
@@ -164,7 +176,36 @@ class ImageGenSettingsCodec {
     'description': r.description,
     'enabled': r.enabled,
     if (r.novelaiType.isNotEmpty) 'novelaiType': r.novelaiType,
+    if (r.charId.isNotEmpty) 'charId': r.charId,
   };
+
+  static Map<String, dynamic> _personToJson(ImagePerson p) => {
+    'id': p.id,
+    'mode': ?p.mode?.name,
+    if (p.appearance.isNotEmpty) 'appearance': p.appearance,
+    if (p.tags.isNotEmpty) 'tags': p.tags,
+    'avatar': p.avatar,
+    if (p.pictures.isNotEmpty) 'pictures': p.pictures,
+  };
+
+  static List<ImagePerson> _peopleFromJson(dynamic value) => [
+    if (value is List)
+      for (final it in value.whereType<Map<Object?, Object?>>())
+        if (it['id'] case final String id when id.isNotEmpty)
+          ImagePerson(
+            id: id,
+            mode: ImagePersonMode.values
+                .where((mode) => mode.name == it['mode'])
+                .firstOrNull,
+            appearance: it['appearance'] as String? ?? '',
+            tags: it['tags'] as String? ?? '',
+            avatar: castBool(it['avatar'], true),
+            pictures: [
+              if (it['pictures'] case final List<Object?> paths)
+                ...paths.whereType<String>(),
+            ],
+          ),
+  ];
 
   static ReferenceImage refFromJson(Map<String, dynamic> m) => ReferenceImage(
     name: m['name'] as String? ?? '',
@@ -176,6 +217,7 @@ class ImageGenSettingsCodec {
       m['novelaiType'] as String?,
       fallback: '',
     ),
+    charId: m['charId'] as String? ?? '',
   );
 
   static List<ReferenceImage> parseRefs(dynamic value) {
@@ -274,6 +316,30 @@ class ImageGenSettingsCodec {
     }
     return styles;
   }
+
+  // ─── Connections of other services ───────────────────────────────────────
+
+  static Map<String, dynamic> _connectionToJson(ImageGenConnection c) => {
+    'endpoint': c.endpoint,
+    'apiKey': c.apiKey,
+    'model': c.model,
+    'useSameEndpoint': c.useSameEndpoint,
+    'googleKeyHeader': c.googleKeyHeader,
+  };
+
+  static Map<String, ImageGenConnection> _connectionsFromJson(dynamic value) =>
+      {
+        if (value is Map)
+          for (final MapEntry(:key, value: c) in value.entries)
+            if (key is String && c is Map)
+              key: ImageGenConnection(
+                endpoint: c['endpoint'] as String? ?? '',
+                apiKey: c['apiKey'] as String? ?? '',
+                model: c['model'] as String? ?? '',
+                useSameEndpoint: castBool(c['useSameEndpoint'], false),
+                googleKeyHeader: castBool(c['googleKeyHeader'], false),
+              ),
+      };
 
   // ─── Provider sub-settings ───────────────────────────────────────────────
 
@@ -533,6 +599,7 @@ class ImageGenSettingsCodec {
     'qualityToggle': s.qualityToggle,
     'varietyBoost': s.varietyBoost,
     'neverSpendAnlas': s.neverSpendAnlas,
+    'sendReferences': s.sendReferences,
     'referenceType': s.referenceType,
     'referenceSameOutfit': s.referenceSameOutfit,
     'referenceStrength': s.referenceStrength,
@@ -560,6 +627,7 @@ class ImageGenSettingsCodec {
       qualityToggle: castBool(m['qualityToggle'], true),
       varietyBoost: castBool(m['varietyBoost'], false),
       neverSpendAnlas: castBool(m['neverSpendAnlas'], false),
+      sendReferences: castBool(m['sendReferences'], false),
       referenceType: NovelAIConstants.normalizeReferenceType(
         m['referenceType'] as String?,
       ),

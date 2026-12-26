@@ -1394,6 +1394,7 @@ feature-local adapters to `SyncService`.
 
 ### Files
 - `image_gen_service.dart` — orchestrates: builds the prompt, collects references, saves images
+- `image_gen_services.dart` — who draws: named providers (protocol + official address) and Custom with a protocol of its own, like `LlmProvider` for the chat. Requests still follow `apiType`; switching a service puts its address, key and model away in `connections` and takes out the next one's
 - `image_gen_dispatcher.dart` — routes a prepared request to the provider adapter of the active API type
 - `image_prompt_builder.dart` — style (a `[STYLE: …]` block, or plain leading tags for NovelAI and local Stable Diffusion), reference descriptions, reference instruction
 - `reference_matcher.dart` — alias / word-boundary matching of the reference library against a prompt
@@ -1426,13 +1427,21 @@ created for it (INV-IG7, INV-IG8).
 
 ### Reference handling
 
-One reference library (`ImageGenSettings.references`) is shared by every
-provider. Per request the collector takes the character avatar, the persona
-avatar, the entries whose aliases match the prompt (or that are set to
+`ImageGenSettings.people` holds what is sent about one character or persona
+(`ImagePerson`, keyed by its id): pictures, text or nothing, whether the avatar
+goes, extra pictures (files under `gallery/image_refs`, so backups carry them)
+and a persona's appearance. A character's appearance stays the field of its
+card. Someone without a chosen mode follows the shared switches, which the sheet
+offers when it is opened outside a chat (`image_gen_people.dart`). One reference
+library (`ImageGenSettings.references`) is shared by every provider; an entry
+applies in every chat or only in those of one character (`charId`). Per request
+the collector takes the pictures of the character and of the persona, the
+entries whose aliases match the prompt (or that are set to
 `always`), then the recent generated images used as context — and clips the
 result to what the active model accepts (`providerMaxReferences`). Providers
 that cannot take references at all (AUTOMATIC1111, ComfyUI, `dall-e-3`,
-Naistera `novelai` / `grok-pro`) report 0 and the reference UI is hidden. The
+Naistera `novelai` / `grok-pro`) report 0: people
+go as text there, and their pictures are kept for a model that takes them. The
 direct NovelAI provider takes references as Precise Reference (Director Tools)
 images on the V4.5 and V5 families. Its settings pick the default reference
 type (Character, Style, Character & Style, and Outfit on V5), Strength, and
@@ -1447,6 +1456,11 @@ from `GET /user/subscription` on the image host, and what the next image will
 cost with the current settings (Opus is free within 1024x1024 and 28 steps).
 With "Never spend Anlas" on, `NovelAIAnlasGuard` reads the account before each
 picture and refuses one that would cost something, or that it cannot check.
+NovelAI models of DDT, picked under OpenAI, are drawn over chat completions
+(`ddt_novelai_image_provider.dart`): its images API does not serve them.
+`ResoldNovelAI` says what a NovelAI model picked under OpenAI or rout.my can be
+tuned with; the settings show those rows and the request carries only the
+fields the user filled in.
 NovelAI gets none of the prose written about references for chat-style image
 models (reference and avatar captions, the "copy these appearances"
 instruction) and gets appearance text as bare lines: it reads the prompt as
@@ -1461,9 +1475,9 @@ For every other model a scene that asks for lettering (`Text:`, a bubble, a
 quoted line, a comic page) gets the reference notes in front of it instead of
 behind it, with a line telling the model not to write them
 (`addReferenceNotes`).
-In the sheet every reference setting sits in one References group, split into
-the character picker, the pictures sent as images and the text added to the
-prompt.
+In the sheet all of this is one group: a card for the character and one for the
+persona (`ImagePeopleCards`), the library, the previous pictures and the text
+added to the prompt.
 
 The NovelAI models Naistera resells can be tuned as far as its catalog allows:
 `GET /api/models` lists the range of steps, guidance and CFG rescale and the

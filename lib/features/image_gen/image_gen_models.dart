@@ -8,6 +8,8 @@ export 'naistera_generation_rules.dart';
 
 part 'image_gen_models.freezed.dart';
 
+/// The API a request is written for. Which service it goes to is the
+/// provider's business, see `ImageGenProvider`.
 enum ImageGenApiType {
   openai,
   xai,
@@ -23,11 +25,11 @@ enum ImageGenApiType {
 }
 
 extension ImageGenApiTypeLabel on ImageGenApiType {
-  /// Provider name shown in the settings sheet.
+  /// Protocol name shown in the settings sheet.
   String get label => switch (this) {
-    ImageGenApiType.openai => 'OpenAI',
+    ImageGenApiType.openai => 'OpenAI (Images)',
     ImageGenApiType.xai => 'xAI Imagine',
-    ImageGenApiType.gemini => 'Gemini',
+    ImageGenApiType.gemini => 'Google Gemini',
     ImageGenApiType.naistera => 'Naistera',
     ImageGenApiType.routmy => 'rout.my',
     ImageGenApiType.openrouter => 'OpenRouter',
@@ -88,7 +90,7 @@ abstract class NaisteraModelInfo with _$NaisteraModelInfo {
   }) = _NaisteraModelInfo;
 }
 
-/// Sampling choices for the NovelAI models Naistera resells. A null number and
+/// Sampling choices for a NovelAI model another service resells. A null number and
 /// an empty sampler leave the value to the service.
 @freezed
 abstract class NaisteraGenerationSettings with _$NaisteraGenerationSettings {
@@ -150,7 +152,46 @@ abstract class ReferenceImage with _$ReferenceImage {
     @Default('') String description,
     @Default(true) bool enabled,
     @Default('') String novelaiType,
+
+    /// The character whose chats the entry is for; empty for every chat.
+    @Default('') String charId,
   }) = _ReferenceImage;
+}
+
+/// How a person reaches the image model.
+enum ImagePersonMode {
+  image,
+
+  /// Pictures with the appearance next to them.
+  both,
+  text,
+  off;
+
+  bool get sendsPictures => this == image || this == both;
+}
+
+/// What the image model is given about one character or persona. [id] comes
+/// from `characterPersonId` / `personaPersonId`.
+@freezed
+abstract class ImagePerson with _$ImagePerson {
+  const factory ImagePerson({
+    required String id,
+
+    /// Null until the user picks one: the shared switches decide.
+    ImagePersonMode? mode,
+
+    /// Only for a persona. A character's is a field of its card.
+    @Default('') String appearance,
+
+    /// The same appearance as tags, for models that read the prompt as tags.
+    @Default('') String tags,
+
+    /// Whether the avatar is one of the pictures.
+    @Default(true) bool avatar,
+
+    /// Files under the data root, relative to it.
+    @Default([]) List<String> pictures,
+  }) = _ImagePerson;
 }
 
 /// A named prompt style. The active style replaces whatever `style` the model
@@ -247,6 +288,11 @@ abstract class NovelAIImageSettings with _$NovelAIImageSettings {
 
     /// Refuse a picture that would cost Anlas instead of requesting it.
     @Default(false) bool neverSpendAnlas,
+
+    /// Send reference pictures. Off until asked for: NovelAI charges Anlas for
+    /// each of them on every plan.
+    @Default(false) bool sendReferences,
+
     // Precise Reference: the type applies to every reference whose library
     // entry does not pick its own; the rest applies to all. Outfit,
     // [referenceSameOutfit] and Strength above 1 are V5 only, Fidelity is
@@ -433,6 +479,26 @@ abstract class TensorArtImageSettings with _$TensorArtImageSettings {
   }
 }
 
+/// The address, key and model of a service that is not in use. The one in use
+/// lives in the fields of its protocol.
+@freezed
+abstract class ImageGenConnection with _$ImageGenConnection {
+  const factory ImageGenConnection({
+    @Default('') String endpoint,
+    @Default('') String apiKey,
+    @Default('') String model,
+
+    /// OpenAI and Gemini only, like [googleKeyHeader].
+    @Default(false) bool useSameEndpoint,
+    @Default(false) bool googleKeyHeader,
+  }) = _ImageGenConnection;
+
+  const ImageGenConnection._();
+
+  bool get isBlank =>
+      endpoint.trim().isEmpty && apiKey.trim().isEmpty && !useSameEndpoint;
+}
+
 @freezed
 abstract class ImageGenSettings with _$ImageGenSettings {
   const factory ImageGenSettings({
@@ -443,6 +509,13 @@ abstract class ImageGenSettings with _$ImageGenSettings {
     /// from start to end before the next one starts.
     @Default(false) bool concurrentGeneration,
     @Default(ImageGenApiType.openai) ImageGenApiType apiType,
+
+    /// See `ImageGenProvider`. Empty in settings saved before providers
+    /// existed; read `provider` instead, which works it out.
+    @Default('') String providerId,
+
+    /// Connections of the services not in use, by service id.
+    @Default({}) Map<String, ImageGenConnection> connections,
     @Default(true) bool useSameEndpoint,
     @Default('') String customEndpoint,
     @Default('') String customApiKey,
@@ -474,6 +547,11 @@ abstract class ImageGenSettings with _$ImageGenSettings {
     @Default([]) List<NaisteraModelInfo> naisteraModels,
     @Default(CharacterDescriptionsMode.asIs)
     CharacterDescriptionsMode naisteraCharacterDescriptionsMode,
+
+    /// For a NovelAI model picked under OpenAI or rout.my, see [ResoldNovelAI].
+    @Default(NaisteraGenerationSettings())
+    NaisteraGenerationSettings resoldNovelAI,
+    @Default('') String resoldNovelAINegative,
     @Default('') String routmyApiKey,
     @Default('google/gemini-3.1-flash-image-preview') String routmyModel,
     @Default('1:1') String routmyAspectRatio,
@@ -502,6 +580,7 @@ abstract class ImageGenSettings with _$ImageGenSettings {
     CharacterAppearanceSource charAppearanceSource,
     @Default(false) bool sendUserAvatar,
     @Default([]) List<ReferenceImage> references,
+    @Default([]) List<ImagePerson> people,
     @Default(true) bool sendRefDescriptions,
     @Default(true) bool refInstructionEnabled,
     @Default('') String refInstruction,
