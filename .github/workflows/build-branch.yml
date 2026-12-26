@@ -478,7 +478,7 @@ jobs:
   build-ios:
     needs: metadata
     if: ${{ github.event.inputs.build_ios == 'true' }}
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
