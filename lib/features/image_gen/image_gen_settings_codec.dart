@@ -300,7 +300,12 @@ class ImageGenSettingsCodec {
     'name': s.name,
     'value': s.value,
     'negativePrompt': s.negativePrompt,
+    if (s.format != ImageStyleFormat.any) 'format': s.format.name,
   };
+
+  static ImageStyleFormat styleFormatOf(Object? name) =>
+      ImageStyleFormat.values.where((it) => it.name == name).firstOrNull ??
+      ImageStyleFormat.any;
 
   static List<ImageStyle> parseStyles(dynamic value) {
     if (value is! List) return const [];
@@ -320,6 +325,7 @@ class ImageGenSettingsCodec {
               : (map['name'] as String).trim(),
           value: (map['value'] as String? ?? '').trim(),
           negativePrompt: (map['negativePrompt'] as String? ?? '').trim(),
+          format: styleFormatOf(map['format']),
         ),
       );
     }

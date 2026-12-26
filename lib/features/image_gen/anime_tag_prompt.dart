@@ -78,7 +78,7 @@ String animeTagPrompt(String prompt, String style) {
   final lettering = promptAsksForLettering(prompt);
   final seen = <String>{if (lettering) 'text', ...asked};
   final negative = [
-    ..._plainTags(settings.activeStyle?.negativePrompt ?? ''),
+    ..._plainTags(usedImageStyle(settings)?.negativePrompt ?? ''),
     ..._plainTags(_negative),
     ..._plainTags(scores),
   ].where((tag) => seen.add(tag.toLowerCase()));

@@ -135,7 +135,7 @@ class ResoldNovelAI {
         presetId: s.resoldNovelAI.ucPreset,
         userNegative: [
           s.resoldNovelAINegative.trim(),
-          s.activeStyle?.negativePrompt.trim() ?? '',
+          usedImageStyle(s)?.negativePrompt.trim() ?? '',
         ].where((text) => text.isNotEmpty).join(', '),
       ).trim();
 

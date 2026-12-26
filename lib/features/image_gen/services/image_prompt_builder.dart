@@ -69,16 +69,22 @@ String injectPlainStyle(String prompt, String styleValue) {
 /// "no style" selected ([ImageGenSettings.activeStyleId] empty) the tag's own
 /// style is used.
 String resolveEffectiveStyle(String? tagStyle, ImageGenSettings settings) {
-  final libraryStyle = settings.activeStyle?.value.trim() ?? '';
+  final libraryStyle = usedImageStyle(settings)?.value.trim() ?? '';
   if (libraryStyle.isNotEmpty) return libraryStyle;
   return (tagStyle ?? '').trim();
+}
+
+/// The active style, unless it is written for models of the other kind.
+ImageStyle? usedImageStyle(ImageGenSettings settings) {
+  final style = settings.activeStyle;
+  return style != null && imageStyleFits(settings, style) ? style : null;
 }
 
 /// The active style's negative prompt appended to [base] — the provider's own
 /// negative stays as the base and the style adds to it. Returns [base]
 /// unchanged when no style is active or it carries no negative prompt.
 String resolveEffectiveNegativePrompt(String base, ImageGenSettings settings) {
-  final styleNegative = settings.activeStyle?.negativePrompt.trim() ?? '';
+  final styleNegative = usedImageStyle(settings)?.negativePrompt.trim() ?? '';
   if (styleNegative.isEmpty) return base;
   final trimmedBase = base.trim();
   if (trimmedBase.isEmpty) return styleNegative;
@@ -255,7 +261,7 @@ String negativePromptLine(ImageGenSettings settings) {
   final seen = <String>{};
   final items = [
     for (final part
-        in (settings.activeStyle?.negativePrompt ?? '')
+        in (usedImageStyle(settings)?.negativePrompt ?? '')
             .replaceAll(_weightMark, '')
             .split(RegExp(r'[,\n]')))
       if (part.trim() case final item

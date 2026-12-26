@@ -62,6 +62,7 @@ class ImagePersonCard extends StatelessWidget {
     final pictures = person.pictures.length + (_hasAvatar ? 1 : 0);
     final undescribed = appearance.trim().isEmpty && person.tags.trim().isEmpty;
     final key = switch (mode) {
+      ImagePersonMode.off when person.mode == null => 'imggen_person_not_set',
       ImagePersonMode.off => 'imggen_person_sends_nothing',
       ImagePersonMode.both when pictures > 0 && !undescribed =>
         'imggen_person_sends_both',
