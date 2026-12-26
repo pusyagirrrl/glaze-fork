@@ -88,12 +88,50 @@ extension ImageGenPeople on ImageGenSettings {
     return first.trim().isNotEmpty ? first.trim() : second.trim();
   }
 
+  /// Whether nothing would be sent about someone nobody has set up yet, while
+  /// others are set up: they were most likely forgotten. Someone the user
+  /// switched off is not.
+  bool isForgotten({
+    required String id,
+    required String name,
+    required ImagePersonMode mode,
+    required bool hasAvatar,
+    String? own,
+    String? charId,
+  }) {
+    final it = person(id);
+    if (it.mode == ImagePersonMode.off) return false;
+    if (!people.any((other) => other.id != id && _isSetUp(other))) return false;
+    if (mode.sendsPictures &&
+        (it.pictures.isNotEmpty || (it.avatar && hasAvatar))) {
+      return false;
+    }
+    final target = normalizeTriggerText(name);
+    if (referencesFor(charId).any(
+      (ref) => ref.enabled && parseReferenceAliases(ref.name).contains(target),
+    )) {
+      return false;
+    }
+    return mode == ImagePersonMode.off ||
+        appearanceForModel(
+          words: appearanceOf(name, own: own, charId: charId),
+          tags: it.tags,
+        ).isEmpty;
+  }
+
   /// Library entries that apply in a chat with [charId].
   List<ReferenceImage> referencesFor(String? charId) => [
     for (final ref in references)
       if (ref.charId.isEmpty || ref.charId == charId) ref,
   ];
 }
+
+bool _isSetUp(ImagePerson person) =>
+    person.mode != ImagePersonMode.off &&
+    (person.mode != null ||
+        person.appearance.trim().isNotEmpty ||
+        person.tags.trim().isNotEmpty ||
+        person.pictures.isNotEmpty);
 
 ImagePersonMode _fit(ImagePersonMode mode, bool takesImages) =>
     mode.sendsPictures && !takesImages ? ImagePersonMode.text : mode;

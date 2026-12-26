@@ -320,6 +320,9 @@ class _ImageGenSheetState extends ConsumerState<ImageGenSheet> {
                   currentValue: s.activeStyle?.name ?? 'imggen_style_none'.tr(),
                   onTap: _openStyleLibrary,
                 ),
+                if (s.activeStyle case final style?
+                    when !imageStyleFits(s, style))
+                  rows.ImageGenWarning('imggen_style_misfit'.tr()),
               ],
             ),
             ...buildReferencesGroup(

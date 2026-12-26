@@ -266,6 +266,38 @@ class ImageGenCaption extends StatelessWidget {
   );
 }
 
+/// A line of text with an exclamation mark: something set here does not work
+/// the way it looks.
+class ImageGenWarning extends StatelessWidget {
+  const ImageGenWarning(this.text, {super.key});
+
+  static const icon = Icon(
+    Icons.error_outline,
+    size: 18,
+    color: Color(0xFFFFB74D),
+  );
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        icon,
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(fontSize: 12, color: context.cs.onSurface),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Display name of a Precise Reference type id.
 String novelAiReferenceTypeLabel(String id) {
   for (final (typeId, key) in NovelAIConstants.referenceTypes) {

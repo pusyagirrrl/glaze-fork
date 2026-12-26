@@ -35,6 +35,44 @@ void main() {
     });
   });
 
+  group('style written for other models', () {
+    ImageGenSettings settings(ImageStyleFormat format, String model) =>
+        ImageGenSettings(
+          customModel: model,
+          styles: [animeNeg.copyWith(format: format)],
+          activeStyleId: 's2',
+        );
+
+    for (final (format, model, used) in [
+      (ImageStyleFormat.tags, 'nai-diffusion-4-5-full', true),
+      (ImageStyleFormat.tags, 'gpt-image-1', false),
+      (ImageStyleFormat.words, 'gpt-image-1', true),
+      (ImageStyleFormat.words, 'nai-diffusion-4-5-full', false),
+      (ImageStyleFormat.any, 'gpt-image-1', true),
+      (ImageStyleFormat.any, 'nai-diffusion-4-5-full', true),
+    ]) {
+      test('${format.name} with $model', () {
+        final it = settings(format, model);
+        expect(resolveEffectiveStyle('own', it), used ? 'anime' : 'own');
+        expect(
+          resolveEffectiveNegativePrompt('', it),
+          used ? 'lowres, bad hands' : '',
+        );
+      });
+    }
+
+    test('the mark survives export', () {
+      final file = ImageStyleIo.encode([
+        animeNeg.copyWith(format: ImageStyleFormat.words),
+        anime,
+      ]);
+      expect(ImageStyleIo.decode(file).map((style) => style.format), [
+        ImageStyleFormat.words,
+        ImageStyleFormat.any,
+      ]);
+    });
+  });
+
   group('style resolution', () {
     test('"no style" keeps the style written into the image tag', () {
       const settings = ImageGenSettings(styles: [anime]);

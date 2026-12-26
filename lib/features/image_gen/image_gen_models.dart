@@ -192,6 +192,9 @@ abstract class ImagePerson with _$ImagePerson {
   }) = _ImagePerson;
 }
 
+/// How the text of a style is written.
+enum ImageStyleFormat { any, words, tags }
+
 /// A named prompt style. The active style replaces whatever `style` the model
 /// wrote into the image tag; with no active style the tag's own style wins.
 ///
@@ -205,6 +208,10 @@ abstract class ImageStyle with _$ImageStyle {
     required String name,
     @Default('') String value,
     @Default('') String negativePrompt,
+
+    /// A style of the other kind than the active model reads is not used
+    /// (`imageStyleFits`).
+    @Default(ImageStyleFormat.any) ImageStyleFormat format,
   }) = _ImageStyle;
 }
 

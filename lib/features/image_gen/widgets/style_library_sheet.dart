@@ -15,6 +15,7 @@ import '../../../shared/widgets/glaze_bottom_sheet.dart';
 import '../../../shared/widgets/glaze_toast.dart';
 import '../../../shared/widgets/menu_group.dart';
 import '../../../shared/widgets/sheet_view.dart';
+import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
 import '../services/image_style_io.dart';
 import 'rows.dart' as rows;
@@ -383,6 +384,7 @@ class _StyleLibrarySheetState extends ConsumerState<StyleLibrarySheet> {
                   sublabel: style.value.isEmpty
                       ? 'imggen_style_empty'.tr()
                       : style.value,
+                  misfit: !imageStyleFits(_settings, style),
                   active: _settings.activeStyleId == style.id,
                   onTap: () => _setActive(style.id),
                   onMore: () => _showStyleMenu(style),
@@ -410,6 +412,12 @@ class _StyleLibrarySheetState extends ConsumerState<StyleLibrarySheet> {
     );
   }
 
+  static String _formatLabel(ImageStyleFormat format) => switch (format) {
+    ImageStyleFormat.any => 'imggen_style_format_any'.tr(),
+    ImageStyleFormat.words => 'imggen_style_format_words'.tr(),
+    ImageStyleFormat.tags => 'imggen_style_format_tags'.tr(),
+  };
+
   Widget _buildEditor(BuildContext context, ImageStyle style) {
     return ListView(
       key: ValueKey('style-edit-${style.id}'),
@@ -436,6 +444,23 @@ class _StyleLibrarySheetState extends ConsumerState<StyleLibrarySheet> {
               maxLines: 6,
               onChanged: (v) => _patchEditing((s) => s.copyWith(value: v)),
             ),
+            MenuSelectorItem(
+              label: 'imggen_style_format'.tr(),
+              currentValue: _formatLabel(style.format),
+              onTap: () => rows.showImageGenOptions<ImageStyleFormat>(
+                context,
+                title: 'imggen_style_format'.tr(),
+                items: ImageStyleFormat.values,
+                labelBuilder: _formatLabel,
+                isSelected: (it) => it == style.format,
+                onSelected: (it) =>
+                    _patchEditing((s) => s.copyWith(format: it)),
+              ),
+            ),
+            if (imageStyleFits(_settings, style))
+              rows.ImageGenCaption('imggen_style_format_desc'.tr())
+            else
+              rows.ImageGenWarning('imggen_style_misfit'.tr()),
             // Same row as the NovelAI provider field.
             rows.ImageGenTextFieldItem(
               key: ValueKey('style-negative-${style.id}'),
@@ -510,6 +535,9 @@ class _StyleCard extends StatelessWidget {
   final String name;
   final String sublabel;
   final bool active;
+
+  /// Written for models of the other kind, so not used now.
+  final bool misfit;
   final VoidCallback onTap;
   final VoidCallback? onMore;
 
@@ -518,6 +546,7 @@ class _StyleCard extends StatelessWidget {
     required this.name,
     required this.sublabel,
     required this.active,
+    this.misfit = false,
     required this.onTap,
     this.onMore,
   });
@@ -592,6 +621,11 @@ class _StyleCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (misfit)
+                  Tooltip(
+                    message: 'imggen_style_misfit'.tr(),
+                    child: rows.ImageGenWarning.icon,
+                  ),
                 if (onMore != null)
                   IconButton(
                     icon: Icon(

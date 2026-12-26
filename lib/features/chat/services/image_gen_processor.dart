@@ -9,6 +9,7 @@ import '../../../core/state/active_selection_provider.dart';
 import '../../../core/state/db_provider.dart';
 import '../../../core/utils/time_helpers.dart';
 import '../../../shared/widgets/glaze_toast.dart';
+import '../../image_gen/image_gen_notices.dart';
 import '../../image_gen/image_gen_provider.dart';
 import '../../settings/api_list_provider.dart';
 import '../../image_gen/services/image_tag_markup.dart';
@@ -21,6 +22,9 @@ class ImageGenProcessor {
   final CancelToken? _cancelToken;
   final bool Function()? isCurrentOperation;
   final void Function(ChatState) _onStateUpdate;
+
+  /// Notices already shown, so each comes up once per chat until a restart.
+  static final Set<String> _shownNotices = {};
 
   ImageGenProcessor({
     required this._ref,
@@ -120,6 +124,18 @@ class ImageGenProcessor {
 
     final recentContexts = _collectRecentImageContexts(session.messages);
     if (!_ownsOperation) return;
+
+    final notices = [
+      for (final notice in imageGenNotices(
+        imgGenSettings,
+        character: character,
+        persona: persona,
+      ))
+        if (_shownNotices.add('${session.id}:${notice.key}')) notice.text,
+    ];
+    if (notices.isNotEmpty) {
+      GlazeToast.warningWithoutContext(notices.join('\n'), duration: 6000);
+    }
 
     debugPrint('[IMGGEN] → setting isGeneratingImage=true');
     _onStateUpdate(

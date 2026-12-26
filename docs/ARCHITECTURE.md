@@ -1404,7 +1404,10 @@ feature-local adapters to `SyncService`.
 - `image_gen_constants.dart` — per-provider model / ratio / resolution tables (re-exported by the models file)
 - `image_gen_capabilities.dart` — model classification: reference limits, allowed ratios and sizes, quality spelling
 - `image_gen_settings_codec.dart` — settings JSON + migration off the per-provider reference lists
-- `image_style_io.dart` — style-library JSON export / import
+- `image_style_io.dart` — style-library JSON export / import. A style can be marked as written in words or in tags;
+  one that does not match how the active model reads the prompt is left out and the sheet marks it (`imageStyleFits`)
+- `image_gen_notices.dart` — what the chat warns about before drawing, once per chat: such a style, or a character or
+  persona nobody has filled in while others are
 - `image_gen_http.dart` — HTTP client for image generation APIs
 - `novelai_characters.dart` — character prompts of NovelAI V4 and later. A `|` in the prompt starts a character;
   the appearance text of the character and the persona becomes a part of its own, or joins the one that names them.
