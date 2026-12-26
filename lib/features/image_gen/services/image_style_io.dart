@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:easy_localization/easy_localization.dart';
 
 import '../image_gen_models.dart';
+import '../image_gen_settings_codec.dart';
 
 /// JSON export / import for the style library.
 ///
@@ -25,6 +26,8 @@ class ImageStyleIo {
                 'name': style.name,
                 'value': style.value,
                 'negativePrompt': style.negativePrompt,
+                if (style.format != ImageStyleFormat.any)
+                  'format': style.format.name,
               },
             )
             .toList(),
@@ -85,6 +88,7 @@ class ImageStyleIo {
           name: name.isEmpty ? 'Style ${styles.length + 1}' : name,
           value: value,
           negativePrompt: negative.trim(),
+          format: ImageGenSettingsCodec.styleFormatOf(map['format']),
         ),
       );
     }

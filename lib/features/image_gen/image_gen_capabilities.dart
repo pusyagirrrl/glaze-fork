@@ -374,6 +374,14 @@ bool readsNegativeInPrompt(ImageGenSettings settings) =>
     !(settings.apiType == ImageGenApiType.naistera &&
         settings.naisteraSupportsNegativePrompt);
 
+/// Whether the active model reads what [style] is written in.
+bool imageStyleFits(ImageGenSettings settings, ImageStyle style) =>
+    switch (style.format) {
+      ImageStyleFormat.any => true,
+      ImageStyleFormat.words => !readsPromptAsTags(settings),
+      ImageStyleFormat.tags => readsPromptAsTags(settings),
+    };
+
 /// Whether NovelAI would take reference pictures but the user has not turned
 /// them on ([NovelAIImageSettings.sendReferences]).
 bool novelAiReferencesOff(ImageGenSettings settings) =>

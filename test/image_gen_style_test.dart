@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/features/image_gen/anime_tag_prompt.dart';
+import 'package:glaze_flutter/features/image_gen/resold_novelai.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_models.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_prompt_builder.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_style_io.dart';
@@ -14,7 +16,10 @@ void main() {
 
   group('negative prompt resolution', () {
     test('appends the active style negative to the provider one', () {
-      const settings = ImageGenSettings(styles: [animeNeg], activeStyleId: 's2');
+      const settings = ImageGenSettings(
+        styles: [animeNeg],
+        activeStyleId: 's2',
+      );
       expect(
         resolveEffectiveNegativePrompt('watermark', settings),
         'watermark, lowres, bad hands',
@@ -22,16 +27,79 @@ void main() {
     });
 
     test('uses the style negative alone when the provider has none', () {
-      const settings = ImageGenSettings(styles: [animeNeg], activeStyleId: 's2');
-      expect(
-        resolveEffectiveNegativePrompt('', settings),
-        'lowres, bad hands',
+      const settings = ImageGenSettings(
+        styles: [animeNeg],
+        activeStyleId: 's2',
       );
+      expect(resolveEffectiveNegativePrompt('', settings), 'lowres, bad hands');
     });
 
     test('leaves the provider negative alone without an active style', () {
       const settings = ImageGenSettings(styles: [animeNeg]);
-      expect(resolveEffectiveNegativePrompt('watermark', settings), 'watermark');
+      expect(
+        resolveEffectiveNegativePrompt('watermark', settings),
+        'watermark',
+      );
+    });
+  });
+
+  group('style written for other models', () {
+    ImageGenSettings settings(ImageStyleFormat format, String model) =>
+        ImageGenSettings(
+          customModel: model,
+          styles: [animeNeg.copyWith(format: format)],
+          activeStyleId: 's2',
+        );
+
+    for (final (format, model, used) in [
+      (ImageStyleFormat.tags, 'nai-diffusion-4-5-full', true),
+      (ImageStyleFormat.tags, 'gpt-image-1', false),
+      (ImageStyleFormat.words, 'gpt-image-1', true),
+      (ImageStyleFormat.words, 'nai-diffusion-4-5-full', false),
+      (ImageStyleFormat.any, 'gpt-image-1', true),
+      (ImageStyleFormat.any, 'nai-diffusion-4-5-full', true),
+    ]) {
+      test('${format.name} with $model', () {
+        final it = settings(format, model);
+        expect(resolveEffectiveStyle('own', it), used ? 'anime' : 'own');
+        expect(
+          resolveEffectiveNegativePrompt('', it),
+          used ? 'lowres, bad hands' : '',
+        );
+      });
+    }
+
+    test('takes its negative along when it is not used', () {
+      const style = ImageStyle(
+        id: 's',
+        name: 's',
+        value: '1girl, ink',
+        negativePrompt: 'hat',
+        format: ImageStyleFormat.tags,
+      );
+      ImageGenSettings using(String model) => ImageGenSettings(
+        customModel: model,
+        styles: const [style],
+        activeStyleId: 's',
+      );
+      expect(negativePromptLine(using('gpt-image-2')), isEmpty);
+      expect(
+        animeTagRequest(using('animagine-xl-4'), 'cafe').negative,
+        startsWith('hat'),
+      );
+      final novelAI = using('nai-diffusion-4-5-full');
+      expect(ResoldNovelAI.of(novelAI)!.negativePrompt(novelAI), 'hat');
+    });
+
+    test('the mark survives export', () {
+      final file = ImageStyleIo.encode([
+        animeNeg.copyWith(format: ImageStyleFormat.words),
+        anime,
+      ]);
+      expect(ImageStyleIo.decode(file).map((style) => style.format), [
+        ImageStyleFormat.words,
+        ImageStyleFormat.any,
+      ]);
     });
   });
 

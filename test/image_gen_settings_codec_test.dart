@@ -45,6 +45,7 @@ void main() {
             name: 'Anime',
             value: 'anime',
             negativePrompt: 'lowres, bad anatomy',
+            format: ImageStyleFormat.tags,
           ),
         ],
         activeStyleId: 's1',

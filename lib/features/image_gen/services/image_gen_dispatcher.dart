@@ -620,7 +620,7 @@ class ImageGenDispatcher {
       } on DioException catch (e) {
         // The base negative is ours; one the user wrote is not dropped.
         final chosen =
-            (settings.activeStyle?.negativePrompt.trim() ?? '').isNotEmpty;
+            (usedImageStyle(settings)?.negativePrompt.trim() ?? '').isNotEmpty;
         if (chosen || !const [400, 422].contains(e.response?.statusCode)) {
           rethrow;
         }
