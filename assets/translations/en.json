@@ -1477,6 +1477,7 @@
   "imggen_person_text_empty_tags": "Empty, so the appearance in tags is sent.",
   "imggen_person_pictures_along": "Sent along with the appearance. Remove the ones that should not go.",
   "imggen_person_pictures_kept": "Not sent now. Pick the appearance in the list again to send them along.",
+  "imggen_refs_refused": "Drawn without references: the service refused them.",
   "imggen_person_no_pictures": "This model does not accept pictures. They are kept for one that does.",
   "imggen_person_max_pictures": "Up to {} pictures of one person are sent, the avatar included.",
   "imggen_person_avatar": "Avatar",

@@ -203,6 +203,30 @@ class ImageGenHttp {
     );
   }
 
+  /// The real format of an image file, PNG when it is none of the known ones.
+  static String imageMimeOf(Uint8List bytes) {
+    bool starts(List<int> head, [int at = 0]) =>
+        bytes.length >= at + head.length &&
+        head.indexed.every((e) => bytes[at + e.$1] == e.$2);
+    if (starts(const [0xFF, 0xD8, 0xFF])) return 'image/jpeg';
+    if (starts(const [0x47, 0x49, 0x46])) return 'image/gif';
+    if (starts(const [0x52, 0x49, 0x46, 0x46]) &&
+        starts(const [0x57, 0x45, 0x42, 0x50], 8)) {
+      return 'image/webp';
+    }
+    return 'image/png';
+  }
+
+  /// One reference picture for [postMultipart], named after its real format.
+  static (String, Uint8List, String, String) imageField(
+    String field,
+    Uint8List bytes,
+    int index,
+  ) {
+    final mime = imageMimeOf(bytes);
+    return (field, bytes, 'reference-$index.${mime.split('/').last}', mime);
+  }
+
   static String bytesToDataUrl(Uint8List bytes, {String mime = 'image/png'}) {
     return 'data:$mime;base64,${base64Encode(bytes)}';
   }

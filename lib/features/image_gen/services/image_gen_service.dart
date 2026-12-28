@@ -14,6 +14,7 @@ import '../../../core/models/persona.dart';
 import '../../../core/services/image_storage_service.dart';
 import '../../../core/utils/error_format.dart';
 import '../../../core/utils/id_generator.dart';
+import '../image_appearance_note.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
 import '../image_gen_people.dart';
@@ -23,6 +24,7 @@ import 'image_prompt_builder.dart';
 import 'image_reference_collector.dart';
 import 'novelai_characters.dart';
 import 'image_tag_markup.dart';
+import 'reference_refusal.dart';
 
 /// Turns `[IMG:GEN]` tags in a message into generated images.
 ///
@@ -48,6 +50,8 @@ class ImageGenService {
     CancelToken? cancelToken,
     void Function(String updatedText)? onUpdate,
     void Function(String error)? onError,
+    // A picture was drawn without its references: the service refused them.
+    void Function()? onReferencesRefused,
     // The prompts come from a model that was given the saved appearance, see
     // `imageAppearanceNote`.
     bool looksInPrompt = false,
@@ -109,6 +113,7 @@ class ImageGenService {
       recentImageContexts: recentImageContexts,
       cancelToken: cancelToken,
       looksInPrompt: looksInPrompt,
+      onReferencesRefused: onReferencesRefused,
       captureContext: _imageCallContext(captureContext),
     );
 
@@ -150,9 +155,11 @@ class ImageGenService {
     Persona? persona,
     List<String>? recentImageContexts,
     bool looksInPrompt = false,
+    void Function()? onReferencesRefused,
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
+    var refused = false;
     final rawPrompt = instruction['prompt'] as String? ?? '';
     if (rawPrompt.isEmpty) {
       return _ImageOutcome.failure('Image prompt is empty');
@@ -175,6 +182,8 @@ class ImageGenService {
         instructionAspectRatio: instruction['aspect_ratio'] as String?,
         instructionImageSize: instruction['image_size'] as String?,
         looksInPrompt: looksInPrompt,
+        people: peopleOfImageTag(instruction['people']),
+        onReferencesRefused: () => refused = true,
         cancelToken: cancelToken,
         captureContext: captureContext,
       );
@@ -190,9 +199,12 @@ class ImageGenService {
       _recordOutcome(
         captureContext,
         started,
-        responseText: 'image, ${(imageBytes.length / 1024).ceil()} KB',
+        responseText:
+            'image, ${(imageBytes.length / 1024).ceil()} KB'
+            '${refused ? ', drawn without the references: refused' : ''}',
       );
       if (cancelToken?.isCancelled == true) return _ImageOutcome.cancelled();
+      if (refused) onReferencesRefused?.call();
 
       final savedPath = await _saveGeneratedImage(imageBytes);
       if (cancelToken?.isCancelled == true) return _ImageOutcome.cancelled();
@@ -285,17 +297,71 @@ class ImageGenService {
     String? instructionAspectRatio,
     String? instructionImageSize,
     bool looksInPrompt = false,
+    // Who is in the picture, see [peopleOfImageTag]. Nothing is sent about
+    // someone who is not.
+    Set<String>? people,
+    void Function()? onReferencesRefused,
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
-    final collected = await _references.collect(
+    Future<Uint8List> draw({required bool withReferences}) => _draw(
       settings: settings,
       prompt: prompt,
+      llmEndpoint: llmEndpoint,
+      llmApiKey: llmApiKey,
+      tagStyle: tagStyle,
       character: character,
       persona: persona,
       recentImageContexts: recentImageContexts,
-      leadingReferences: pluginReferences,
+      pluginReferences: pluginReferences,
+      instructionAspectRatio: instructionAspectRatio,
+      instructionImageSize: instructionImageSize,
+      looksInPrompt: looksInPrompt,
+      people: people,
+      withReferences: withReferences,
+      cancelToken: cancelToken,
+      captureContext: captureContext,
     );
+    try {
+      return await draw(withReferences: true);
+    } on ReferencesRefused {
+      // The prompt is written anew: it no longer points at pictures, and the
+      // saved appearance stands in for them.
+      final image = await draw(withReferences: false);
+      onReferencesRefused?.call();
+      return image;
+    }
+  }
+
+  Future<Uint8List> _draw({
+    required ImageGenSettings settings,
+    required String prompt,
+    required String llmEndpoint,
+    required String llmApiKey,
+    required String? tagStyle,
+    required Character? character,
+    required Persona? persona,
+    required List<String>? recentImageContexts,
+    required List<Map<String, String>> pluginReferences,
+    required String? instructionAspectRatio,
+    required String? instructionImageSize,
+    required bool looksInPrompt,
+    required Set<String>? people,
+    required bool withReferences,
+    required CancelToken? cancelToken,
+    required LlmCaptureContext? captureContext,
+  }) async {
+    final collected = !withReferences
+        ? const <Map<String, String>>[]
+        : await _references.collect(
+            settings: settings,
+            prompt: prompt,
+            character: character,
+            persona: persona,
+            recentImageContexts: recentImageContexts,
+            leadingReferences: pluginReferences,
+            people: people,
+          );
 
     final isNaistera = settings.apiType == ImageGenApiType.naistera;
     final descriptionsMode = isNaistera
@@ -345,11 +411,12 @@ class ImageGenService {
       persona?.id,
       takesImages: takesImages,
     );
-    final charDescription = settings.characterLooks(character);
-    final userDescription = settings.personaLooks(
-      persona,
-      charId: character?.id,
-    );
+    final charDescription = people?.contains('char') ?? true
+        ? settings.characterLooks(character)
+        : '';
+    final userDescription = people?.contains('user') ?? true
+        ? settings.personaLooks(persona, charId: character?.id)
+        : '';
 
     // NovelAI V4 and later take every person apart from the scene. A service
     // that resells it gets the text the same way only when the prompt itself

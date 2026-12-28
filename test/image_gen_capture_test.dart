@@ -128,4 +128,35 @@ void main() {
       equals(callIds),
     );
   });
+
+  test('the negative prompt of a service that takes one is shown', () async {
+    Future<Object?> shown(String model) async {
+      requests.events.clear();
+      await ImageGenService(
+        ImageStorageService('/tmp/fake_test'),
+      ).processMessageImages(
+        text: '[IMG:GEN:{"prompt":"a cat"}]',
+        settings: ImageGenSettings(
+          enabled: true,
+          useSameEndpoint: false,
+          customEndpoint: 'http://127.0.0.1:${server.port}/v1',
+          customModel: model,
+          styles: const [
+            ImageStyle(id: 's', name: 's', value: 'ink', negativePrompt: 'hat'),
+          ],
+          activeStyleId: 's',
+        ),
+        llmEndpoint: '',
+        llmApiKey: '',
+        llmModel: '',
+        captureContext: const LlmCaptureContext(stage: 'image.generate'),
+      );
+      return requests.events.first.request['negativePrompt'];
+    }
+
+    expect(await shown('nai-diffusion-4-5-full'), 'hat');
+    expect(await shown('animagine-xl-4'), startsWith('hat, lowres'));
+    // Part of the prompt there.
+    expect(await shown('gpt-image-2'), isNull);
+  });
 }

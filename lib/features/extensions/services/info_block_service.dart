@@ -504,12 +504,11 @@ class InfoBlockService {
   ) async {
     if (!asksForImageTag(instructions)) return null;
     final settings = await _ref.read(imageGenSettingsProvider.future);
-    final note = imageAppearanceNote(
-      settings,
-      character: character,
-      persona: persona,
-    );
-    return note.isEmpty ? null : note;
+    final notes = [
+      imageAppearanceNote(settings, character: character, persona: persona),
+      imagePeopleNote(settings, character: character, persona: persona),
+    ].where((note) => note.isNotEmpty);
+    return notes.isEmpty ? null : notes.join('\n\n');
   }
 
   /// What the plugins that are on tell the blocks, or null.

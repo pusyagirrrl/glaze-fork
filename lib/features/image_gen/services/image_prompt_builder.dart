@@ -322,9 +322,21 @@ String withReferenceInstruction(
   return '$instruction\n\n$prompt';
 }
 
-/// Positional reference labels for rout.my, which sends every reference as a
-/// bare image without a per-image caption: the prompt has to state which
-/// picture is whom before the scene description.
+/// Whether the active service gets its references as bare images, without a
+/// caption next to each.
+bool sendsBareReferences(ImageGenSettings settings) =>
+    switch (settings.apiType) {
+      ImageGenApiType.openai ||
+      ImageGenApiType.electronhub ||
+      ImageGenApiType.xai => true,
+      ImageGenApiType.routmy => !isRoutmyGeminiModel(settings.routmyModel),
+      _ => false,
+    };
+
+/// Positional labels for references sent as bare images
+/// ([sendsBareReferences]): the prompt has to state which picture is whom
+/// before the scene description. [references] are the ones that are sent, in
+/// their order.
 String imagePromptWithReferenceLabels(
   String prompt,
   List<Map<String, String>> references,
@@ -341,7 +353,9 @@ String imagePromptWithReferenceLabels(
   }
   if (labels.isEmpty) return prompt;
   return '${labels.join(' ')} Preserve these exact identities and assign each '
-      'person the role and position stated in the prompt.\n\n$prompt';
+      'person the role and position stated in the prompt. Use a reference only '
+      'for who or what it shows, and only when that is in the picture. Do '
+      'not caption anyone with their name.\n\n$prompt';
 }
 
 /// `Reference 1: red-haired mage` — inline label for chat-completion providers.

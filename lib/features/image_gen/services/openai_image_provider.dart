@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -6,6 +7,7 @@ import 'package:dio/dio.dart';
 import '../../../core/llm/transport/endpoint_normalizer.dart';
 import '../image_gen_capabilities.dart';
 import 'image_gen_http.dart';
+import 'reference_refusal.dart';
 
 /// OpenAI-compatible images API.
 ///
@@ -13,7 +15,9 @@ import 'image_gen_http.dart';
 /// with references it goes to `/v1/images/edits` (multipart), mirroring
 /// https://github.com/0xl0cal/sillyimages (`src/providers.js`, `OpenAIProvider`).
 /// Which models accept references — and how many — comes from
-/// [openAiMaxReferences].
+/// [openAiMaxReferences]. A service that has no `edits` is asked with the
+/// pictures in the usual request, and when that is refused too the caller gets
+/// [ReferencesRefused].
 class OpenaiImageProvider {
   OpenaiImageProvider({this.allowMultiImageField = true});
 
@@ -37,67 +41,31 @@ class OpenaiImageProvider {
     Map<String, Object> extraFields = const {},
     CancelToken? cancelToken,
   }) async {
-    Future<Uint8List> draw(String size) => _draw(
-      endpoint: endpoint,
-      apiKey: apiKey,
-      model: model,
-      prompt: prompt,
-      size: size,
-      quality: quality,
-      referenceImages: referenceImages,
-      extraFields: extraFields,
-      cancelToken: cancelToken,
-    );
-
-    if (fallbackSize == null || fallbackSize == size) return draw(size);
-    final refused = '$endpoint|$model';
-    if (_fixedSizes.contains(refused)) return draw(fallbackSize);
-    try {
-      return await draw(size);
-    } on DioException catch (e) {
-      if (!const [400, 422].contains(e.response?.statusCode)) rethrow;
-      final image = await draw(fallbackSize);
-      _fixedSizes.add(refused);
-      return image;
+    final service = '$endpoint|$model';
+    // [draw] in the asked size, then in the fixed one.
+    Future<Uint8List> sized(
+      Future<Uint8List> Function(String size) draw,
+    ) async {
+      if (fallbackSize == null || fallbackSize == size) return draw(size);
+      if (_fixedSizes.contains(service)) return draw(fallbackSize);
+      try {
+        return await draw(size);
+      } on DioException catch (e) {
+        if (!const [400, 422].contains(e.response?.statusCode)) rethrow;
+        final image = await draw(fallbackSize);
+        _fixedSizes.add(service);
+        return image;
+      }
     }
-  }
 
-  /// Addresses and models that turned out to know only the fixed sizes.
-  static final _fixedSizes = <String>{};
-
-  Future<Uint8List> _draw({
-    required String endpoint,
-    required String apiKey,
-    required String model,
-    required String prompt,
-    required String size,
-    required String quality,
-    required List<String>? referenceImages,
-    required Map<String, Object> extraFields,
-    CancelToken? cancelToken,
-  }) async {
     final kind = classifyOpenAiImageModel(model);
     final maxRefs = openAiMaxReferences(kind);
     final refs = (referenceImages ?? const <String>[])
         .where((ref) => ref.isNotEmpty)
-        .take(maxRefs)
+        .take(allowMultiImageField ? maxRefs : math.min(maxRefs, 1))
         .toList();
 
-    if (refs.isNotEmpty) {
-      return _edit(
-        url: _imagesUrl(endpoint, 'edits'),
-        apiKey: apiKey,
-        model: model,
-        kind: kind,
-        prompt: prompt,
-        size: size,
-        quality: quality,
-        references: refs,
-        cancelToken: cancelToken,
-      );
-    }
-
-    return _generate(
+    Future<Uint8List> generate(String size) => _generate(
       url: _imagesUrl(endpoint, 'generations'),
       apiKey: apiKey,
       model: model,
@@ -105,10 +73,69 @@ class OpenaiImageProvider {
       prompt: prompt,
       size: size,
       quality: quality,
+      references: refs,
       extraFields: extraFields,
       cancelToken: cancelToken,
     );
+    if (refs.isEmpty) return sized(generate);
+
+    // Only these take the setting; the later models always look closely.
+    final canAskFidelity = kind == 'gpt-image-1' || kind == 'gpt-image-1.5';
+    Future<Uint8List> edit(String size, {required bool fidelity}) => _edit(
+      url: _imagesUrl(endpoint, 'edits'),
+      apiKey: apiKey,
+      model: model,
+      kind: kind,
+      prompt: prompt,
+      size: size,
+      quality: quality,
+      highFidelity: fidelity,
+      references: refs,
+      cancelToken: cancelToken,
+    );
+    Future<Uint8List> editClosely(String size) async {
+      if (!canAskFidelity || _noFidelity.contains(service)) {
+        return edit(size, fidelity: false);
+      }
+      try {
+        return await edit(size, fidelity: true);
+      } on DioException catch (e) {
+        if (!const [400, 422].contains(e.response?.statusCode) ||
+            !refusesRequestForm(e)) {
+          rethrow;
+        }
+        final image = await edit(size, fidelity: false);
+        _noFidelity.add(service);
+        return image;
+      }
+    }
+
+    DioException? refusal;
+    for (final inGeneration
+        in _refsInGeneration.contains(service)
+            ? const [true, false]
+            : const [false, true]) {
+      try {
+        final image = await sized(inGeneration ? generate : editClosely);
+        inGeneration
+            ? _refsInGeneration.add(service)
+            : _refsInGeneration.remove(service);
+        return image;
+      } on DioException catch (e) {
+        if (!refusesRequestForm(e)) rethrow;
+        refusal ??= e;
+      }
+    }
+    throw ReferencesRefused(refusal!);
   }
+
+  // What a service (address and model) turned out not to take. Kept until the
+  // restart, so that not every picture starts with a refused request.
+  static final _fixedSizes = <String>{};
+  static final _noFidelity = <String>{};
+
+  /// Services that take references in the usual request rather than in `edits`.
+  static final _refsInGeneration = <String>{};
 
   Future<Uint8List> _generate({
     required String url,
@@ -118,9 +145,11 @@ class OpenaiImageProvider {
     required String prompt,
     required String size,
     required String quality,
+    required List<String> references,
     required Map<String, Object> extraFields,
     CancelToken? cancelToken,
   }) {
+    final images = [for (final ref in references) _dataUrl(_toBytes(ref))];
     final normalizedQuality = normalizeOpenAiQuality(quality, kind);
     final gptImage = isGptImageFamily(kind);
     return _http.postAndExtract(
@@ -136,6 +165,8 @@ class OpenaiImageProvider {
         // it does understand `moderation`, which dall-e-* does not.
         if (!gptImage) 'response_format': 'b64_json',
         if (gptImage) 'moderation': 'low',
+        if (images.isNotEmpty)
+          'image': images.length == 1 ? images.single : images,
         ...extraFields,
       },
       cancelToken: cancelToken,
@@ -151,6 +182,7 @@ class OpenaiImageProvider {
     required String prompt,
     required String size,
     required String quality,
+    required bool highFidelity,
     required List<String> references,
     CancelToken? cancelToken,
   }) async {
@@ -162,23 +194,22 @@ class OpenaiImageProvider {
       if (size.isNotEmpty) 'size': size,
       'quality': ?normalizedQuality,
       if (isGptImageFamily(kind)) 'moderation': 'low',
+      // Keeps the faces of the references much closer.
+      if (highFidelity) 'input_fidelity': 'high',
     };
 
     // gpt-image and unknown custom-proxy models accept the repeated
     // `image[]` field; Electron Hub turns it off for its single-image edit
     // route. dall-e-2 / flux are capped to one reference before this point.
-    final multiRef = allowMultiImageField && references.length > 1;
-    final imageFields = <(String, Uint8List, String, String)>[];
-    for (var i = 0; i < (multiRef ? references.length : 1); i++) {
-      // Always declared as PNG — matches the upstream extension, which wraps
-      // every reference blob as image/png regardless of the real format.
-      imageFields.add((
-        multiRef ? 'image[]' : 'image',
-        _toBytes(references[i]),
-        'reference-$i.png',
-        'image/png',
-      ));
-    }
+    final multiRef = references.length > 1;
+    final imageFields = [
+      for (final (i, reference) in references.indexed)
+        ImageGenHttp.imageField(
+          multiRef ? 'image[]' : 'image',
+          _toBytes(reference),
+          i,
+        ),
+    ];
 
     final json = await _http.postMultipart(
       url: url,
@@ -212,6 +243,9 @@ class OpenaiImageProvider {
     }
     throw Exception('No b64_json or url in image response');
   }
+
+  static String _dataUrl(Uint8List bytes) =>
+      ImageGenHttp.bytesToDataUrl(bytes, mime: ImageGenHttp.imageMimeOf(bytes));
 
   Uint8List _toBytes(String reference) =>
       base64Decode(ImageGenHttp.stripBase64Prefix(reference));

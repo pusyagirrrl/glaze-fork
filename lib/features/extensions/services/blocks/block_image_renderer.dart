@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/db/repositories/info_blocks_repository.dart';
@@ -83,6 +84,11 @@ class BlockImageRenderer {
             asksForImageTag(
               '${context.blockConfig.prompt}${context.blockConfig.template}',
             ),
+        onReferencesRefused: () => GlazeToast.showWithoutContext(
+          'imggen_refs_refused'.tr(),
+          isWarning: true,
+          duration: 5000,
+        ),
         cancelToken: context.cancelToken,
         captureContext: LlmCaptureContext(
           stage: 'image.generate',

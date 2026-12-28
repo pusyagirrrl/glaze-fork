@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:image/image.dart' as img;
 
 import '../../../core/models/character.dart';
 import '../../../core/models/persona.dart';
@@ -13,11 +12,12 @@ import '../image_gen_people.dart';
 import 'image_tag_markup.dart';
 import 'novelai_reference_image.dart';
 import 'reference_matcher.dart';
+import 'routmy_image_provider.dart';
 
 /// Per-provider preprocessing a collected reference needs before it is sent.
 ///
 /// - [none] — send the file bytes as they are.
-/// - [downscaleJpeg] — rout.my rejects oversized JSON, so it is shrunk first.
+/// - [downscaleJpeg] — rout.my rejects oversized requests, so it is shrunk first.
 /// - [novelAiPad] — NovelAI V4.5 takes Precise References only at three canvas
 ///   sizes with the image fitted and black-padded; a raw avatar is a 400.
 /// - [novelAiCut] — NovelAI V5 takes them cut to one of its 97 sizes.
@@ -44,6 +44,8 @@ class ImageReferenceCollector {
     Persona? persona,
     List<String>? recentImageContexts,
     List<Map<String, String>> leadingReferences = const [],
+    // Who is in the picture (`char`, `user`); null when nobody said.
+    Set<String>? people,
   }) async {
     final maxRefs = providerMaxReferences(settings);
     if (maxRefs <= 0) return const [];
@@ -107,6 +109,7 @@ class ImageReferenceCollector {
     }
 
     if (character != null &&
+        (people?.contains('char') ?? true) &&
         settings.characterMode(character.id, takesImages: true).sendsPictures) {
       await addPerson(
         settings.person(characterPersonId(character.id)),
@@ -116,6 +119,7 @@ class ImageReferenceCollector {
       );
     }
     if (persona != null &&
+        (people?.contains('user') ?? true) &&
         settings.personaMode(persona.id, takesImages: true).sendsPictures) {
       await addPerson(
         settings.person(personaPersonId(persona.id)),
@@ -252,11 +256,7 @@ class ImageReferenceCollector {
           return (base64Encode(bytes), mime.isEmpty ? 'image/png' : mime);
         case _ReferenceTransform.downscaleJpeg:
           final resized =
-              await compute(
-                _decodeAndResizeJpeg,
-                _ResizeArgs(bytes, 512, 85),
-              ) ??
-              bytes;
+              await compute(shrinkReference, (bytes, referenceSide)) ?? bytes;
           return (base64Encode(resized), 'image/jpeg');
         case _ReferenceTransform.novelAiPad:
         case _ReferenceTransform.novelAiCut:
@@ -302,11 +302,7 @@ class ImageReferenceCollector {
           return (base64Encode(bytes), _mimeFromPath(path));
         case _ReferenceTransform.downscaleJpeg:
           final resized =
-              await compute(
-                _decodeAndResizeJpeg,
-                _ResizeArgs(bytes, 512, 85),
-              ) ??
-              bytes;
+              await compute(shrinkReference, (bytes, referenceSide)) ?? bytes;
           return (base64Encode(resized), 'image/jpeg');
         case _ReferenceTransform.novelAiPad:
         case _ReferenceTransform.novelAiCut:
@@ -336,34 +332,5 @@ class ImageReferenceCollector {
     if (lower.endsWith('.webp')) return 'image/webp';
     if (lower.endsWith('.gif')) return 'image/gif';
     return 'image/png';
-  }
-}
-
-// ─── Isolate helpers for JPEG resize ────────────────────────────────────────
-
-class _ResizeArgs {
-  const _ResizeArgs(this.bytes, this.maxSide, this.jpegQuality);
-  final Uint8List bytes;
-  final int maxSide;
-  final int jpegQuality;
-}
-
-/// Runs in a separate isolate via [compute]. Returns null on any error so the
-/// caller can fall back to the raw bytes.
-Uint8List? _decodeAndResizeJpeg(_ResizeArgs args) {
-  try {
-    final src = img.decodeImage(args.bytes);
-    if (src == null) return null;
-    final resized = img.copyResize(
-      src,
-      width: src.width >= src.height ? args.maxSide : -1,
-      height: src.height > src.width ? args.maxSide : -1,
-      interpolation: img.Interpolation.linear,
-    );
-    return Uint8List.fromList(
-      img.encodeJpg(resized, quality: args.jpegQuality),
-    );
-  } catch (_) {
-    return null;
   }
 }
