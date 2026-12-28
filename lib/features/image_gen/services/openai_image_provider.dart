@@ -19,11 +19,18 @@ import 'reference_refusal.dart';
 /// pictures in the usual request, and when that is refused too the caller gets
 /// [ReferencesRefused].
 class OpenaiImageProvider {
-  OpenaiImageProvider({this.allowMultiImageField = true});
+  OpenaiImageProvider({
+    this.allowMultiImageField = true,
+    this.referencesInGenerations,
+  });
 
   /// Electron Hub's `/v1/images/edits` only accepts a single `image` field,
   /// while OpenAI accepts a repeated `image[]`.
   final bool allowMultiImageField;
+
+  /// Sends the references only to `/v1/images/generations` in an `image` field,
+  /// or only to `/v1/images/edits`. Null tries both.
+  final bool? referencesInGenerations;
 
   final ImageGenHttp _http = ImageGenHttp();
 
@@ -112,6 +119,10 @@ class OpenaiImageProvider {
         _noFidelity.add(service);
         return image;
       }
+    }
+
+    if (referencesInGenerations case final inGenerations?) {
+      return sized(inGenerations ? generate : editClosely);
     }
 
     DioException? refusal;
