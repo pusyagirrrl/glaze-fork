@@ -2,9 +2,39 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 
 import 'image_gen_http.dart';
+import 'reference_refusal.dart';
 import '../image_gen_models.dart';
+
+/// The longest side of a reference sent to rout.my, and the one tried when the
+/// request turns out too large.
+const referenceSide = 1280;
+const smallReferenceSide = 512;
+
+/// [bytes] as a JPEG whose longest side is at most the given one, or null when
+/// they are not a picture. For [compute].
+Uint8List? shrinkReference((Uint8List, int) args) {
+  final (bytes, maxSide) = args;
+  try {
+    final src = img.decodeImage(bytes);
+    if (src == null) return null;
+    final wide = src.width >= src.height;
+    final fits = (wide ? src.width : src.height) <= maxSide;
+    final sized = fits
+        ? src
+        : img.copyResize(
+            src,
+            width: wide ? maxSide : null,
+            height: wide ? null : maxSide,
+            interpolation: img.Interpolation.linear,
+          );
+    return img.encodeJpg(sized, quality: 85);
+  } catch (_) {
+    return null;
+  }
+}
 
 class RoutmyImageProvider {
   final ImageGenHttp _http = ImageGenHttp();
@@ -125,22 +155,45 @@ class RoutmyImageProvider {
     final q = _normalizeQuality(quality);
     if (q != null) fields['quality'] = q;
 
-    // Image files — always declared as PNG, as the shared collector does.
-    final imageFields = <(String, Uint8List, String, String)>[];
-    for (var i = 0; i < validRefs.length; i++) {
-      final bytes = _base64ToBytes(validRefs[i]);
-      imageFields.add(('image', bytes, 'reference-$i.png', 'image/png'));
-    }
+    Future<Map<String, dynamic>> send(List<Uint8List> images) =>
+        _http.postMultipart(
+          url: url,
+          fields: fields,
+          imageFields: [
+            for (final (i, bytes) in images.indexed)
+              ImageGenHttp.imageField('image', bytes, i),
+          ],
+          apiKey: apiKey,
+          cancelToken: cancelToken,
+        );
 
-    final json = await _http.postMultipart(
-      url: url,
-      fields: fields,
-      imageFields: imageFields,
-      apiKey: apiKey,
-      cancelToken: cancelToken,
-    );
+    final images = validRefs.map(_base64ToBytes).toList();
+    Map<String, dynamic> json;
+    try {
+      try {
+        json = await send(images);
+      } on DioException catch (e) {
+        if (!_isTooLarge(e)) rethrow;
+        json = await send([
+          for (final bytes in images)
+            await compute(shrinkReference, (bytes, smallReferenceSide)) ??
+                bytes,
+        ]);
+      }
+    } on DioException catch (e) {
+      if (!refusesRequestForm(e)) rethrow;
+      throw ReferencesRefused(e);
+    }
     return _extractImageBytes(json, cancelToken: cancelToken);
   }
+
+  static bool _isTooLarge(DioException error) =>
+      error.response?.statusCode == 413 ||
+      (error.response?.statusCode == 400 &&
+          RegExp(
+            r'too (?:large|big)|size limit|exceeds',
+            caseSensitive: false,
+          ).hasMatch('${error.response?.data ?? ''}'));
 
   /// gpt-image-2 size map (different from gpt-image-1 family).
   String? _aspectToSizeGptImage2(String aspect) {

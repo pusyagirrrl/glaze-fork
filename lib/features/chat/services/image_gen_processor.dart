@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -161,6 +162,11 @@ class ImageGenProcessor {
             ),
           );
         },
+        onReferencesRefused: () => GlazeToast.showWithoutContext(
+          'imggen_refs_refused'.tr(),
+          isWarning: true,
+          duration: 5000,
+        ),
         onError: (error) {
           debugPrint('[IMGGEN] onError: $error');
           GlazeToast.showWithoutContext(

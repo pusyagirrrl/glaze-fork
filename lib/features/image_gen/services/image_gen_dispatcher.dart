@@ -41,6 +41,16 @@ class ImageGenDispatcher {
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
+    if (sendsBareReferences(settings) && providerReadsReferenceText(settings)) {
+      prompt = imagePromptWithReferenceLabels(
+        prompt,
+        // Electron Hub's /v1/images/edits takes a single image.
+        settings.apiType == ImageGenApiType.electronhub
+            ? references.take(1).toList()
+            : references,
+      );
+    }
+    final negative = _sentNegative(settings, prompt);
     // Image providers talk to their own endpoints over Dio, so nothing in the
     // transport layer sees them: without this the turn that drew a picture
     // showed every request it made except the one that drew it.
@@ -57,6 +67,7 @@ class ImageGenDispatcher {
         'referenceCount': references.length,
         'aspectRatio': ?instructionAspectRatio,
         'imageSize': ?instructionImageSize,
+        if (negative.isNotEmpty) 'negativePrompt': negative,
       },
     );
     switch (settings.apiType) {
@@ -186,6 +197,37 @@ class ImageGenDispatcher {
         );
     }
   }
+
+  /// What the service gets in its field for a negative prompt. Empty for a
+  /// service without one: there it is part of the prompt.
+  String _sentNegative(ImageGenSettings settings, String prompt) =>
+      switch (settings.apiType) {
+        ImageGenApiType.a1111 => resolveEffectiveNegativePrompt(
+          settings.a1111.negativePrompt,
+          settings,
+        ),
+        ImageGenApiType.comfyui => resolveEffectiveNegativePrompt(
+          settings.comfyui.negativePrompt,
+          settings,
+        ),
+        ImageGenApiType.novelai => NovelAIConstants.resolveNegativePrompt(
+          model: NovelAIConstants.normalizeModel(settings.novelai.model),
+          presetId: settings.novelai.ucPreset,
+          userNegative: resolveEffectiveNegativePrompt(
+            settings.novelai.negativePrompt,
+            settings,
+          ),
+        ),
+        ImageGenApiType.naistera => naisteraNegativePrompt(settings),
+        ImageGenApiType.openai ||
+        ImageGenApiType.electronhub ||
+        ImageGenApiType.routmy =>
+          ResoldNovelAI.of(settings)?.negativePrompt(settings) ??
+              (drawsWithAnimeTags(settings)
+                  ? animeTagRequest(settings, prompt).negative
+                  : ''),
+        _ => '',
+      };
 
   /// Best-effort address the request goes to. Providers with a fixed host of
   /// their own never use the chat or custom endpoint, and showing that one in
@@ -533,35 +575,29 @@ class ImageGenDispatcher {
       settings,
       resold,
       prompt,
-      (
-        text,
-        fields,
-      ) => RoutmyImageProvider(baseUrl: settings.routmyMirror.baseUrl).generate(
-        apiKey: settings.routmyApiKey,
-        model: settings.routmyModel,
-        // rout.my sends references without captions — name them in the prompt,
-        // unless the model would draw the labels.
-        prompt: providerReadsReferenceText(settings)
-            ? imagePromptWithReferenceLabels(prompt, references)
-            : text,
-        extraFields: fields,
-        aspectRatio: _validOverride(
-          instructionAspectRatio,
-          RoutMyConstants.aspectRatios,
-          settings.routmyAspectRatio,
-        ),
-        imageSize: _resolveSize(
-          override: instructionImageSize,
-          allowed: RoutMyConstants.imageSizes,
-          configured: settings.routmyImageSize,
-          width: settings.routmyCustomWidth,
-          height: settings.routmyCustomHeight,
-        ),
-        quality: settings.routmyQuality,
-        referenceImages: images,
-        supportsReferences: settings.routmySupportsReferences,
-        cancelToken: cancelToken,
-      ),
+      (text, fields) =>
+          RoutmyImageProvider(baseUrl: settings.routmyMirror.baseUrl).generate(
+            apiKey: settings.routmyApiKey,
+            model: settings.routmyModel,
+            prompt: text,
+            extraFields: fields,
+            aspectRatio: _validOverride(
+              instructionAspectRatio,
+              RoutMyConstants.aspectRatios,
+              settings.routmyAspectRatio,
+            ),
+            imageSize: _resolveSize(
+              override: instructionImageSize,
+              allowed: RoutMyConstants.imageSizes,
+              configured: settings.routmyImageSize,
+              width: settings.routmyCustomWidth,
+              height: settings.routmyCustomHeight,
+            ),
+            quality: settings.routmyQuality,
+            referenceImages: images,
+            supportsReferences: settings.routmySupportsReferences,
+            cancelToken: cancelToken,
+          ),
     );
   }
 

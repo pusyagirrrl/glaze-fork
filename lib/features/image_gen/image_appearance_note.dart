@@ -50,3 +50,41 @@ String imageAppearanceNote(
       'leave out whatever here contradicts it or is not visible. Say nothing '
       'about someone who is not in the picture.\n${lines.join('\n')}';
 }
+
+/// Asks the model that writes an image tag to say who is in the picture, so
+/// that only their reference pictures are sent. Empty when nobody's are.
+String imagePeopleNote(
+  ImageGenSettings settings, {
+  Character? character,
+  Persona? persona,
+}) {
+  if (!settings.enabled || providerMaxReferences(settings) <= 0) return '';
+  final people = [
+    if (character != null &&
+        settings.characterMode(character.id, takesImages: true).sendsPictures)
+      '"char" is ${character.name}',
+    if (persona != null &&
+        settings.personaMode(persona.id, takesImages: true).sendsPictures)
+      '"user" is ${persona.name}',
+  ];
+  if (people.isEmpty) return '';
+  // A string, not an array: a `]` would close an `[IMG:GEN:{…}]` tag early.
+  return 'In the JSON of every image tag add one more key, "people": a string '
+      'with who is drawn there. ${people.join(', ')}. Use only these ids, '
+      'separated by commas, for example "${people.first.split('"')[1]}", and '
+      '"none" when none of them is in the picture. Their reference pictures '
+      'are attached by it.';
+}
+
+/// Who is in the picture by the `people` key of an image tag, or null when it
+/// does not say.
+Set<String>? peopleOfImageTag(Object? value) {
+  final words = switch (value) {
+    final String text => text.split(RegExp(r'[,;\s]+')),
+    final List<Object?> list => [for (final item in list) '$item'],
+    _ => const <String>[],
+  }.map((word) => word.toLowerCase().replaceAll(RegExp('[^a-z]'), '')).toSet();
+  final ids = words.intersection(const {'char', 'user'});
+  // Names nobody asked for say nothing about these two.
+  return ids.isEmpty && !words.contains('none') ? null : ids;
+}

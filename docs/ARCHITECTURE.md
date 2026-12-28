@@ -1476,6 +1476,15 @@ base negative, and no references (`drawsWithAnimeTags`).
 The aspect ratio of an image tag becomes the exact frame for every model that is
 not tied to fixed sizes (`imageSizeForAspect`); a service that refuses it is
 asked once more for the nearest fixed one, and remembered until the restart.
+References sent without a caption next to each (`sendsBareReferences`) are named
+in the prompt by their number. Under OpenAI and Electron Hub they go to
+`images/edits`, and to `images/generations` when a service refuses that; what
+worked is remembered until the restart. When both are refused the provider
+throws `ReferencesRefused`, and the picture is drawn without references, with a
+toast saying so. Errors about the key, the balance or a limit are never retried.
+A block that writes image tags is asked to add `"people": "char, user"`
+(`imagePeopleNote`): only those are sent, as pictures or as text. A tag without
+the key sends everyone, as before.
 NovelAI gets none of the prose written about references for chat-style image
 models (reference and avatar captions, the "copy these appearances"
 instruction) and gets appearance text as bare lines: it reads the prompt as
