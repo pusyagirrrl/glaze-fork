@@ -15,6 +15,7 @@ import 'gemini_image_provider.dart';
 import 'image_prompt_builder.dart';
 import 'image_seed.dart';
 import 'naistera_image_provider.dart';
+import 'negative_prompt_limit.dart';
 import 'novelai_anlas_guard.dart';
 import 'novelai_image_provider.dart';
 import 'openai_image_provider.dart';
@@ -141,9 +142,12 @@ class ImageGenDispatcher {
       case ImageGenApiType.a1111:
         return A1111ImageProvider().generate(
           settings: settings.a1111.copyWith(
-            negativePrompt: resolveEffectiveNegativePrompt(
-              settings.a1111.negativePrompt,
-              settings,
+            negativePrompt: negativeFor(
+              prompt,
+              resolveEffectiveNegativePrompt(
+                settings.a1111.negativePrompt,
+                settings,
+              ),
             ),
           ),
           prompt: prompt,
@@ -171,9 +175,12 @@ class ImageGenDispatcher {
       case ImageGenApiType.comfyui:
         return ComfyUiImageProvider().generate(
           settings: settings.comfyui.copyWith(
-            negativePrompt: resolveEffectiveNegativePrompt(
-              settings.comfyui.negativePrompt,
-              settings,
+            negativePrompt: negativeFor(
+              prompt,
+              resolveEffectiveNegativePrompt(
+                settings.comfyui.negativePrompt,
+                settings,
+              ),
             ),
           ),
           prompt: prompt,
@@ -288,7 +295,7 @@ class ImageGenDispatcher {
       ),
       references: references.isEmpty ? null : references,
       supportsReferences: settings.naisteraSupportsReferences,
-      negativePrompt: naisteraNegativePrompt(settings),
+      negativePrompt: negativeFor(prompt, naisteraNegativePrompt(settings)),
       parameters: isNovelAI
           ? settings.naisteraGenerationRules?.requestFields(
                   steps: config.steps,
@@ -335,7 +342,10 @@ class ImageGenDispatcher {
                 settings.openaiCustomHeight,
               ),
             ),
-        negativePrompt: resold?.negativePrompt(settings) ?? '',
+        negativePrompt: negativeFor(
+          prompt,
+          resold?.negativePrompt(settings) ?? '',
+        ),
         cancelToken: cancelToken,
       );
     }
