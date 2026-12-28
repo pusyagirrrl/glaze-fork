@@ -55,7 +55,7 @@ class ImageGenDispatcher {
       );
     }
     final negative = negativeFor(prompt, _sentNegative(settings, prompt));
-    settings = withDrawnSeed(settings);
+    settings = withDrawnSeed(settings, chatEndpoint: llmEndpoint);
     final aspectRatio = sentAspectRatio(
       settings,
       instructionAspectRatio,
@@ -74,7 +74,7 @@ class ImageGenDispatcher {
       ],
       params: {
         'apiType': settings.apiType.name,
-        'seed': ?imageSeedOf(settings),
+        'seed': ?imageSeedOf(settings, chatEndpoint: llmEndpoint),
         'referenceCount': references.length,
         'aspectRatio': ?aspectRatio ?? instructionAspectRatio,
         'imageSize': ?instructionImageSize,
@@ -625,7 +625,9 @@ class ImageGenDispatcher {
       return await draw(text, fields);
     } on DioException catch (e) {
       final chosen =
-          settings.resoldNovelAI != const NaisteraGenerationSettings() ||
+          // A seed is always there by now: drawn, when none was chosen.
+          settings.resoldNovelAI.copyWith(seed: -1) !=
+              const NaisteraGenerationSettings() ||
           settings.resoldNovelAINegative.trim().isNotEmpty;
       if (fields.isEmpty ||
           chosen ||
