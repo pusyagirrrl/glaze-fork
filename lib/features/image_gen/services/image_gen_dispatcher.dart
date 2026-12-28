@@ -52,7 +52,7 @@ class ImageGenDispatcher {
             : references,
       );
     }
-    final negative = _sentNegative(settings, prompt);
+    final negative = negativeFor(prompt, _sentNegative(settings, prompt));
     settings = withDrawnSeed(settings);
     // Image providers talk to their own endpoints over Dio, so nothing in the
     // transport layer sees them: without this the turn that drew a picture

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:glaze_flutter/core/llm/transport/llm_request_capture.dart';
 import 'package:glaze_flutter/core/services/image_storage_service.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_models.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_gen_service.dart';
@@ -10,6 +11,13 @@ const _png =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 const _own = 'bad hands, text, multiple views';
+
+class _Requests implements LlmRequestCaptureSink {
+  final events = <LlmRequestCaptureEvent>[];
+
+  @override
+  void record(LlmRequestCaptureEvent event) => events.add(event);
+}
 
 /// What the services that take a negative prompt receive for a comic page.
 void main() {
@@ -77,11 +85,17 @@ void main() {
 
   for (final MapEntry(key: name, value: settings) in services.entries) {
     test('$name: a comic page is not told to have no frames', () async {
+      final sink = _Requests();
+      LlmRequestCapture.sink = sink;
+      addTearDown(() => LlmRequestCapture.sink = null);
       final comic = await negativeSent(settings, '1boy, comic, «Hi»');
       expect(comic, contains('bad hands'));
       expect(comic, isNot(contains('multiple views')));
       expect(comic, isNot(contains('blank page')));
       expect(comic, isNot(contains('text')));
+
+      final shown = sink.events.last.request['negativePrompt'];
+      expect(shown, comic);
 
       final single = await negativeSent(settings, '1boy, solo');
       expect(single, contains('text, multiple views'));
