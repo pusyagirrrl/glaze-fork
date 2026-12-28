@@ -12,6 +12,7 @@ import 'a1111_image_provider.dart';
 import 'comfyui_image_provider.dart';
 import 'ddt_novelai_image_provider.dart';
 import 'gemini_image_provider.dart';
+import 'image_aspect_ratio.dart';
 import 'image_prompt_builder.dart';
 import 'image_gen_http.dart';
 import 'image_seed.dart';
@@ -55,6 +56,11 @@ class ImageGenDispatcher {
     }
     final negative = negativeFor(prompt, _sentNegative(settings, prompt));
     settings = withDrawnSeed(settings);
+    final aspectRatio = sentAspectRatio(
+      settings,
+      instructionAspectRatio,
+      withReferences: references.isNotEmpty,
+    );
     // Image providers talk to their own endpoints over Dio, so nothing in the
     // transport layer sees them: without this the turn that drew a picture
     // showed every request it made except the one that drew it.
@@ -70,7 +76,7 @@ class ImageGenDispatcher {
         'apiType': settings.apiType.name,
         'seed': ?imageSeedOf(settings),
         'referenceCount': references.length,
-        'aspectRatio': ?instructionAspectRatio,
+        'aspectRatio': ?aspectRatio ?? instructionAspectRatio,
         'imageSize': ?instructionImageSize,
         if (negative.isNotEmpty) 'negativePrompt': negative,
       },
@@ -91,7 +97,7 @@ class ImageGenDispatcher {
           settings,
           prompt,
           references,
-          instructionAspectRatio,
+          aspectRatio!,
           instructionImageSize,
           cancelToken,
         );
@@ -110,7 +116,7 @@ class ImageGenDispatcher {
           references,
           llmEndpoint,
           llmApiKey,
-          instructionAspectRatio,
+          aspectRatio!,
           instructionImageSize,
           cancelToken,
         );
@@ -119,7 +125,7 @@ class ImageGenDispatcher {
           settings,
           prompt,
           references,
-          instructionAspectRatio,
+          aspectRatio!,
           instructionImageSize,
           cancelToken,
         );
@@ -128,7 +134,7 @@ class ImageGenDispatcher {
           settings,
           prompt,
           references,
-          instructionAspectRatio,
+          aspectRatio!,
           cancelToken,
         );
       case ImageGenApiType.routmy:
@@ -136,7 +142,7 @@ class ImageGenDispatcher {
           settings,
           prompt,
           references,
-          instructionAspectRatio,
+          aspectRatio!,
           instructionImageSize,
           cancelToken: cancelToken,
         );
@@ -191,11 +197,7 @@ class ImageGenDispatcher {
         final config = settings.tensorart;
         return TensorArtImageProvider().generate(
           settings: config.copyWith(
-            aspectRatio: _validOverride(
-              instructionAspectRatio,
-              TensorArtConstants.aspectRatios,
-              config.aspectRatio,
-            ),
+            aspectRatio: aspectRatio!,
             imageSize: _validOverride(
               instructionImageSize,
               TensorArtConstants.imageSizes,
@@ -277,7 +279,7 @@ class ImageGenDispatcher {
     ImageGenSettings settings,
     String prompt,
     List<Map<String, String>> references,
-    String? instructionAspectRatio,
+    String aspectRatio,
     CancelToken? cancelToken,
   ) {
     final model = settings.naisteraModel;
@@ -289,11 +291,7 @@ class ImageGenDispatcher {
       prompt: isNovelAI && config.qualityTags
           ? NaisteraConstants.withQualityTags(prompt, model)
           : prompt,
-      aspectRatio: _validOverride(
-        instructionAspectRatio,
-        NaisteraConstants.aspectRatios,
-        settings.naisteraAspectRatio,
-      ),
+      aspectRatio: aspectRatio,
       references: references.isEmpty ? null : references,
       supportsReferences: settings.naisteraSupportsReferences,
       negativePrompt: negativeFor(prompt, naisteraNegativePrompt(settings)),
@@ -391,7 +389,7 @@ class ImageGenDispatcher {
     ImageGenSettings settings,
     String prompt,
     List<Map<String, String>> references,
-    String? instructionAspectRatio,
+    String aspectRatio,
     String? instructionImageSize,
     CancelToken? cancelToken,
   ) {
@@ -400,11 +398,7 @@ class ImageGenDispatcher {
       apiKey: config.apiKey,
       model: config.model,
       prompt: prompt,
-      aspectRatio: _validOverride(
-        instructionAspectRatio,
-        XaiConstants.aspectRatios,
-        config.aspectRatio,
-      ),
+      aspectRatio: aspectRatio,
       // The tag writes `1K` / `2K`; xAI spells them lowercase.
       resolution: config.resolution == customImageSizeOption
           ? _effectiveSize(
@@ -470,7 +464,7 @@ class ImageGenDispatcher {
     List<Map<String, String>> references,
     String llmEndpoint,
     String llmApiKey,
-    String? instructionAspectRatio,
+    String aspectRatio,
     String? instructionImageSize,
     CancelToken? cancelToken,
   ) {
@@ -492,11 +486,7 @@ class ImageGenDispatcher {
       ),
       model: model,
       prompt: prompt,
-      aspectRatio: _validOverride(
-        instructionAspectRatio,
-        caps.aspectRatios,
-        settings.geminiAspectRatio,
-      ),
+      aspectRatio: aspectRatio,
       // Gemini 2.5 Flash Image has no imageSize parameter.
       imageSize: caps.imageSizes == null
           ? null
@@ -516,7 +506,7 @@ class ImageGenDispatcher {
     ImageGenSettings settings,
     String prompt,
     List<Map<String, String>> references,
-    String? instructionAspectRatio,
+    String aspectRatio,
     String? instructionImageSize,
     CancelToken? cancelToken,
   ) {
@@ -528,11 +518,7 @@ class ImageGenDispatcher {
       endpoint: config.endpoint,
       model: config.model,
       prompt: prompt,
-      aspectRatio: _validOverride(
-        instructionAspectRatio,
-        caps.aspectRatios,
-        config.aspectRatio,
-      ),
+      aspectRatio: aspectRatio,
       imageSize: caps.imageSizes == null
           ? ''
           : _resolveSize(
@@ -551,7 +537,7 @@ class ImageGenDispatcher {
     ImageGenSettings settings,
     String prompt,
     List<Map<String, String>> references,
-    String? instructionAspectRatio,
+    String aspectRatio,
     String? instructionImageSize, {
     CancelToken? cancelToken,
   }) {
@@ -564,11 +550,7 @@ class ImageGenDispatcher {
         apiKey: settings.routmyApiKey,
         model: settings.routmyModel,
         prompt: prompt,
-        aspectRatio: _validOverride(
-          instructionAspectRatio,
-          caps.aspectRatios,
-          settings.routmyAspectRatio,
-        ),
+        aspectRatio: aspectRatio,
         imageSize: caps.imageSizes == null
             ? null
             : _resolveSize(
@@ -595,11 +577,7 @@ class ImageGenDispatcher {
             model: settings.routmyModel,
             prompt: text,
             extraFields: fields,
-            aspectRatio: _validOverride(
-              instructionAspectRatio,
-              RoutMyConstants.aspectRatios,
-              settings.routmyAspectRatio,
-            ),
+            aspectRatio: aspectRatio,
             imageSize: _resolveSize(
               override: instructionImageSize,
               allowed: RoutMyConstants.imageSizes,
