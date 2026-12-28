@@ -13,6 +13,7 @@ import 'comfyui_image_provider.dart';
 import 'ddt_novelai_image_provider.dart';
 import 'gemini_image_provider.dart';
 import 'image_prompt_builder.dart';
+import 'image_seed.dart';
 import 'naistera_image_provider.dart';
 import 'novelai_anlas_guard.dart';
 import 'novelai_image_provider.dart';
@@ -51,6 +52,7 @@ class ImageGenDispatcher {
       );
     }
     final negative = _sentNegative(settings, prompt);
+    settings = withDrawnSeed(settings);
     // Image providers talk to their own endpoints over Dio, so nothing in the
     // transport layer sees them: without this the turn that drew a picture
     // showed every request it made except the one that drew it.
@@ -64,6 +66,7 @@ class ImageGenDispatcher {
       ],
       params: {
         'apiType': settings.apiType.name,
+        'seed': ?imageSeedOf(settings),
         'referenceCount': references.length,
         'aspectRatio': ?instructionAspectRatio,
         'imageSize': ?instructionImageSize,
