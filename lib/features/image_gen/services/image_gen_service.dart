@@ -411,12 +411,19 @@ class ImageGenService {
       persona?.id,
       takesImages: takesImages,
     );
-    final charDescription = people?.contains('char') ?? true
-        ? settings.characterLooks(character)
-        : '';
-    final userDescription = people?.contains('user') ?? true
-        ? settings.personaLooks(persona, charId: character?.id)
-        : '';
+    // Whoever wrote the prompt may have described them already. A second
+    // description would take weight from the scene and argue with it. Nothing
+    // is said about someone who is not in the picture either.
+    bool skipped(String id, ImagePersonMode mode, String? name) =>
+        !(people?.contains(id) ?? true) ||
+        (looksInPrompt && mode.sendsText) ||
+        describesPerson(prompt, name ?? '');
+    final charDescription = skipped('char', charMode, character?.name)
+        ? ''
+        : settings.characterLooks(character);
+    final userDescription = skipped('user', userMode, persona?.name)
+        ? ''
+        : settings.personaLooks(persona, charId: character?.id);
 
     // NovelAI V4 and later take every person apart from the scene. A service
     // that resells it gets the text the same way only when the prompt itself
@@ -444,18 +451,8 @@ class ImageGenService {
             !pictured.contains('user'));
     final wantsAppearanceText = charAsText || userAsText;
     final sendAppearanceText = wantsAppearanceText && !separatePeople;
-    // Whoever wrote the prompt may have described them already. A second
-    // description would take weight from the scene and argue with it.
-    bool described(ImagePersonMode mode, String? name) =>
-        (looksInPrompt && mode.sendsText) ||
-        describesPerson(prompt, name ?? '');
-    final charAppearanceText =
-        charAsText && !described(charMode, character?.name)
-        ? charDescription
-        : '';
-    final userAppearanceText = userAsText && !described(userMode, persona?.name)
-        ? userDescription
-        : '';
+    final charAppearanceText = charAsText ? charDescription : '';
+    final userAppearanceText = userAsText ? userDescription : '';
 
     // NovelAI draws whatever follows a `Text:` line, so for it the appearance
     // joins the scene tags instead of closing the prompt.
