@@ -17,6 +17,7 @@ import '../../../core/utils/id_generator.dart';
 import '../image_appearance_note.dart';
 import '../image_gen_capabilities.dart';
 import '../image_gen_models.dart';
+import '../image_gen_looks.dart';
 import '../image_gen_people.dart';
 import '../novelai_prompt.dart';
 import 'image_gen_dispatcher.dart';
@@ -52,9 +53,9 @@ class ImageGenService {
     void Function(String error)? onError,
     // A picture was drawn without its references: the service refused them.
     void Function()? onReferencesRefused,
-    // The prompts come from a model that was given the saved appearance, see
-    // `imageAppearanceNote`.
-    bool looksInPrompt = false,
+    // The prompts are a block's, so what `ImageTagMarkup.markLooks` left on
+    // them can be trusted.
+    bool fromBlock = false,
     // Which chat and message the pictures belong to. Each picture gets its
     // own call identity on top of it, so the inspector lists it under the
     // chat with its outcome — without it a failed request left no trace.
@@ -112,8 +113,10 @@ class ImageGenService {
       persona: persona,
       recentImageContexts: recentImageContexts,
       cancelToken: cancelToken,
-      looksInPrompt: looksInPrompt,
       onReferencesRefused: onReferencesRefused,
+      describedPeople: fromBlock
+          ? ImageTagMarkup.looksIn(instruction)
+          : const {},
       captureContext: _imageCallContext(captureContext),
     );
 
@@ -154,8 +157,8 @@ class ImageGenService {
     Character? character,
     Persona? persona,
     List<String>? recentImageContexts,
-    bool looksInPrompt = false,
     void Function()? onReferencesRefused,
+    Set<String> describedPeople = const {},
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
@@ -181,9 +184,9 @@ class ImageGenService {
         recentImageContexts: recentImageContexts,
         instructionAspectRatio: instruction['aspect_ratio'] as String?,
         instructionImageSize: instruction['image_size'] as String?,
-        looksInPrompt: looksInPrompt,
         people: peopleOfImageTag(instruction['people']),
         onReferencesRefused: () => refused = true,
+        describedPeople: describedPeople,
         cancelToken: cancelToken,
         captureContext: captureContext,
       );
@@ -296,11 +299,12 @@ class ImageGenService {
     List<Map<String, String>> pluginReferences = const [],
     String? instructionAspectRatio,
     String? instructionImageSize,
-    bool looksInPrompt = false,
     // Who is in the picture, see [peopleOfImageTag]. Nothing is sent about
     // someone who is not.
     Set<String>? people,
     void Function()? onReferencesRefused,
+    // Ids of the people whose saved appearance the prompt was written with.
+    Set<String> describedPeople = const {},
     CancelToken? cancelToken,
     LlmCaptureContext? captureContext,
   }) async {
@@ -316,8 +320,8 @@ class ImageGenService {
       pluginReferences: pluginReferences,
       instructionAspectRatio: instructionAspectRatio,
       instructionImageSize: instructionImageSize,
-      looksInPrompt: looksInPrompt,
       people: people,
+      describedPeople: describedPeople,
       withReferences: withReferences,
       cancelToken: cancelToken,
       captureContext: captureContext,
@@ -345,8 +349,8 @@ class ImageGenService {
     required List<Map<String, String>> pluginReferences,
     required String? instructionAspectRatio,
     required String? instructionImageSize,
-    required bool looksInPrompt,
     required Set<String>? people,
+    required Set<String> describedPeople,
     required bool withReferences,
     required CancelToken? cancelToken,
     required LlmCaptureContext? captureContext,
@@ -414,14 +418,14 @@ class ImageGenService {
     // Whoever wrote the prompt may have described them already. A second
     // description would take weight from the scene and argue with it. Nothing
     // is said about someone who is not in the picture either.
-    bool skipped(String id, ImagePersonMode mode, String? name) =>
+    bool skipped(String id, ImagePerson? person, String? name) =>
         !(people?.contains(id) ?? true) ||
-        (looksInPrompt && mode.sendsText) ||
+        describedPeople.contains(person?.id) ||
         describesPerson(prompt, name ?? '');
-    final charDescription = skipped('char', charMode, character?.name)
+    final charDescription = skipped('char', charPerson, character?.name)
         ? ''
         : settings.characterLooks(character);
-    final userDescription = skipped('user', userMode, persona?.name)
+    final userDescription = skipped('user', userPerson, persona?.name)
         ? ''
         : settings.personaLooks(persona, charId: character?.id);
 
