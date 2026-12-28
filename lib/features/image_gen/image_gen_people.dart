@@ -175,8 +175,8 @@ extension ImageGenPeople on ImageGenSettings {
     }
     return mode == ImagePersonMode.off ||
         appearanceForModel(
-          words: appearanceOf(name, own: own, charId: charId),
-          tags: it.tags,
+          it,
+          appearanceOf(name, own: own, charId: charId),
         ).isEmpty;
   }
 
