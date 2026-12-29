@@ -297,3 +297,29 @@ String geminiImageLabel(int index, String? description) {
   final text = (description ?? '').replaceAll(RegExp(r'\s+'), ' ').trim();
   return text.isEmpty ? '' : 'IMAGE_$index: $text';
 }
+
+/// The ratio of the picture to draw: the one [asked] for in the image tag,
+/// else the one of [size] (`1024x1536`). Empty when neither says.
+String frameRatio(String? asked, String size) {
+  final ratio = (asked ?? '').trim();
+  if (RegExp(r'^[1-9]\d*:[1-9]\d*$').hasMatch(ratio)) return ratio;
+  final sides = RegExp(r'^([1-9]\d*)x([1-9]\d*)$').firstMatch(size.trim());
+  if (sides == null) return '';
+  final width = int.parse(sides[1]!);
+  final height = int.parse(sides[2]!);
+  final common = width.gcd(height);
+  return '${width ~/ common}:${height ~/ common}';
+}
+
+/// [prompt] with the [ratio] of the picture put into words, for a service that
+/// takes no size. It goes first: what closes a prompt may get drawn.
+String withFrameInWords(String prompt, String? ratio) {
+  if (ratio == null || ratio.isEmpty) return prompt;
+  final [width, height] = ratio.split(':').map(int.parse).toList();
+  final shape = width == height
+      ? 'square'
+      : width > height
+      ? 'landscape'
+      : 'portrait';
+  return '[Aspect ratio: $ratio, $shape]\n\n$prompt';
+}

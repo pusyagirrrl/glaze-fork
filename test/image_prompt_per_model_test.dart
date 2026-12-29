@@ -9,6 +9,7 @@ import 'package:glaze_flutter/features/image_gen/image_gen_capabilities.dart';
 import 'package:glaze_flutter/features/image_gen/image_gen_models.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_gen_service.dart';
 import 'package:glaze_flutter/features/image_gen/services/image_prompt_builder.dart';
+import 'package:glaze_flutter/features/image_gen/services/openai_image_provider.dart';
 
 const _style = ImageStyle(
   id: 's',
@@ -131,6 +132,100 @@ void main() {
           body['size'] == '1152x1536' ? 'Invalid size' : null;
       await draw('flux-3', 'A cafe.', aspect: '3:4', refuses: refuses);
       expect(bodies.map((body) => body['size']), ['1152x1536', '1024x1536']);
+    });
+
+    test('goes in words once a service takes no size at all', () async {
+      String? refuses(Map<String, dynamic> body) =>
+          body.containsKey('size') ? 'Unknown parameter: size' : null;
+      await draw('nano-banana-pro', 'A cafe.', aspect: '3:4', refuses: refuses);
+      expect(bodies.map((body) => body['size']), [
+        '1152x1536',
+        '1024x1536',
+        null,
+      ]);
+      expect(bodies.first['prompt'], isNot(contains('Aspect ratio')));
+      expect(
+        bodies.last['prompt'],
+        startsWith('[Aspect ratio: 3:4, portrait]\n\n'),
+      );
+    });
+
+    test('of the settings goes in words too', () async {
+      String? refuses(Map<String, dynamic> body) =>
+          body.containsKey('size') ? 'Unknown parameter: size' : null;
+      await draw('nano-banana-pro', 'A cafe.', refuses: refuses);
+      expect(bodies.map((body) => body['size']), ['1024x1024', null]);
+      expect(bodies.last['prompt'], startsWith('[Aspect ratio: 1:1, square]'));
+    });
+
+    test('is not put into words for a model that reads tags', () async {
+      await expectLater(
+        draw(
+          'animagine-xl-4',
+          '1girl',
+          aspect: '3:4',
+          refuses: (_) => 'Invalid size',
+        ),
+        throwsA(isA<DioException>()),
+      );
+      expect(bodies, isNotEmpty);
+      for (final body in bodies) {
+        expect(body, contains('size'));
+        expect(body['prompt'], isNot(contains('Aspect ratio')));
+      }
+    });
+
+    test('is remembered as the service took it', () async {
+      final asked = <Object?>[];
+      final prompts = <String>[];
+      var fixedOnly = true;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        final body = jsonDecode(await utf8.decodeStream(request)) as Map;
+        asked.add(body['size']);
+        prompts.add(body['prompt'] as String);
+        final refused = fixedOnly
+            ? body['size'] == '1152x1536'
+            : body.containsKey('size');
+        request.response
+          ..statusCode = refused ? 400 : 200
+          ..headers.contentType = ContentType.json
+          ..write(
+            jsonEncode({
+              if (refused) 'error': 'Invalid size',
+              'data': [
+                {'b64_json': 'iVBORw0KGgo='},
+              ],
+            }),
+          );
+        await request.response.close();
+      });
+      Future<void> ask(String size, String? fallback, String ratio) =>
+          OpenaiImageProvider().generate(
+            endpoint: 'http://127.0.0.1:${server.port}/v1',
+            apiKey: 'key',
+            model: 'nano-banana-pro',
+            prompt: 'A cafe.',
+            size: size,
+            fallbackSize: fallback,
+            frameInWords: ratio,
+            quality: 'auto',
+          );
+
+      await ask('1152x1536', '1024x1536', '3:4');
+      await ask('1152x1536', '1024x1536', '3:4');
+      // Knowing the fixed sizes only is no reason to leave out a square one.
+      await ask('1024x1024', null, '1:1');
+      expect(asked, ['1152x1536', '1024x1536', '1024x1536', '1024x1024']);
+
+      fixedOnly = false;
+      asked.clear();
+      prompts.clear();
+      await ask('1152x1536', '1024x1536', '3:4');
+      await ask('1024x1024', null, '1:1');
+      expect(asked, ['1024x1536', null, null]);
+      expect(prompts.last, startsWith('[Aspect ratio: 1:1, square]'));
     });
 
     test('is not asked twice for a refused prompt', () async {

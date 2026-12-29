@@ -325,6 +325,9 @@ class ImageGenDispatcher {
                 ),
             null,
           );
+    final frameInWords = readsPromptAsTags(settings)
+        ? null
+        : frameRatio(instructionAspectRatio, size);
     if (references.isNotEmpty && providerMaxReferences(settings) > 0) {
       return CustomReferenceImageProvider().generate(
         endpoint: endpoint,
@@ -333,6 +336,7 @@ class ImageGenDispatcher {
         prompt: prompt,
         size: size,
         fallbackSize: fallbackSize,
+        frameInWords: frameInWords,
         quality: settings.openaiQuality,
         // The prompt already says who is on which picture
         // ([withReferenceWords]), whichever way the pictures go.
@@ -355,6 +359,7 @@ class ImageGenDispatcher {
         prompt: text,
         size: size,
         fallbackSize: fallbackSize,
+        frameInWords: frameInWords,
         quality: settings.openaiQuality,
         referenceImages: _imagesOf(references),
         extraFields: fields,
@@ -428,6 +433,9 @@ class ImageGenDispatcher {
             prompt: text,
             size: size,
             fallbackSize: fallbackSize,
+            frameInWords: readsPromptAsTags(settings)
+                ? null
+                : frameRatio(instructionAspectRatio, size),
             quality: config.quality,
             referenceImages: _imagesOf(references),
             extraFields: fields,

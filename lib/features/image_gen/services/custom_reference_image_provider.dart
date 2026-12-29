@@ -43,6 +43,7 @@ class CustomReferenceImageProvider {
     required String size,
     // Asked for once more when the service refuses [size].
     String? fallbackSize,
+    String? frameInWords,
     required String quality,
     required List<Map<String, String>> references,
     String? aspectRatio,
@@ -89,6 +90,7 @@ class CustomReferenceImageProvider {
           prompt: prompt,
           size: size,
           fallbackSize: fallbackSize,
+          frameInWords: frameInWords,
           quality: quality,
           referenceImages: images,
           cancelToken: cancelToken,

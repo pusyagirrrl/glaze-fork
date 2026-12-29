@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import '../../../core/llm/transport/endpoint_normalizer.dart';
 import '../image_gen_capabilities.dart';
 import 'image_gen_http.dart';
+import 'image_prompt_builder.dart';
 
 /// OpenAI-compatible images API.
 ///
@@ -38,6 +39,9 @@ class OpenaiImageProvider {
     required String quality,
     // Asked for once more when the service refuses [size].
     String? fallbackSize,
+    // The ratio to write into the prompt when the service takes no size at
+    // all. Null for a model that would draw those words.
+    String? frameInWords,
     List<String>? referenceImages,
     // Fields the images API does not have but the model takes.
     Map<String, Object> extraFields = const {},
@@ -47,7 +51,7 @@ class OpenaiImageProvider {
       endpoint: endpoint,
       apiKey: apiKey,
       model: model,
-      prompt: prompt,
+      prompt: size.isEmpty ? withFrameInWords(prompt, frameInWords) : prompt,
       size: size,
       quality: quality,
       referenceImages: referenceImages,
@@ -55,25 +59,39 @@ class OpenaiImageProvider {
       cancelToken: cancelToken,
     );
 
-    if (fallbackSize == null || fallbackSize == size) return draw(size);
-    final refused = '$endpoint|$model';
-    if (_fixedSizes.contains(refused)) return draw(fallbackSize);
-    try {
-      return await draw(size);
-    } on DioException catch (e) {
-      final about = RegExp(
-        '\\bsizes?\\b|resolution|dimension|${RegExp.escape(size)}',
-        caseSensitive: false,
-      );
-      if (!isRefusedOver(e, about)) rethrow;
-      final image = await draw(fallbackSize);
-      _fixedSizes.add(refused);
-      return image;
+    // What to ask for, in this order. An empty size sends none.
+    final memo = '$endpoint|$model';
+    final sizes = {
+      if (!_sizeless.contains(memo)) ...[
+        if (fallbackSize == null || !_fixedSizes.contains(memo)) size,
+        ?fallbackSize,
+      ],
+      if (frameInWords != null) '',
+    }.toList();
+    final about = RegExp(
+      '\\bsizes?\\b|resolution|dimension|aspect'
+      '${size.isEmpty ? '' : '|${RegExp.escape(size)}'}',
+      caseSensitive: false,
+    );
+    for (final asked in sizes) {
+      try {
+        final image = await draw(asked);
+        if (asked != size) {
+          (asked.isEmpty ? _sizeless : _fixedSizes).add(memo);
+        }
+        return image;
+      } on DioException catch (e) {
+        if (asked == sizes.last || !isRefusedOver(e, about)) rethrow;
+      }
     }
+    throw StateError('no size to ask for');
   }
 
   /// Addresses and models that turned out to know only the fixed sizes.
   static final _fixedSizes = <String>{};
+
+  /// Addresses and models that turned out to take no size at all.
+  static final _sizeless = <String>{};
 
   Future<Uint8List> _draw({
     required String endpoint,

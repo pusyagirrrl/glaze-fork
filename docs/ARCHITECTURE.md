@@ -1475,7 +1475,8 @@ images API gets plain tags without NovelAI's syntax, its own quality tags and a
 base negative, and no references (`drawsWithAnimeTags`).
 The aspect ratio of an image tag becomes the exact frame for every model that is
 not tied to fixed sizes (`imageSizeForAspect`); a service that refuses it is
-asked once more for the nearest fixed one, and remembered until the restart.
+asked once more for the nearest fixed one, then for none at all with the ratio
+written into the prompt. What worked is remembered until the restart.
 The words about reference pictures are not a setting (`withReferenceWords`):
 everyone is named once, next to the picture where the service takes a caption
 with it (`captionsReferences`), else at the start of the prompt, and the model
